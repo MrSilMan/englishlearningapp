@@ -1,0 +1,20 @@
+import nextVitals from "eslint-config-next/core-web-vitals";
+import nextTypescript from "eslint-config-next/typescript";
+import { defineConfig, globalIgnores } from "eslint/config";
+
+export default defineConfig([
+  ...nextVitals,
+  ...nextTypescript,
+  {
+    rules: {
+      "no-console": "error",
+      "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_", ignoreRestSiblings: true }],
+    },
+  },
+  {
+    // Build scripts print to the terminal.
+    files: ["scripts/**"],
+    rules: { "no-console": "off" },
+  },
+  globalIgnores([".next/**", "dist/**", "coverage/**", "src/generated/**", "next-env.d.ts"]),
+]);
