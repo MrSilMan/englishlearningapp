@@ -39,7 +39,12 @@
     "notFoundTitle": "Registro não encontrado",
     "notFoundText": "Ele pode ter sido removido ou o endereço está incompleto.",
     "backToDashboard": "Voltar ao painel",
-    "links": "Links"
+    "links": "Links",
+    "reviewTitle": "{count, plural, one {# pagamento para revisar} other {# pagamentos para revisar}}",
+    "reviewText": "O dinheiro foi recebido, mas é preciso decidir o que fazer. Os reembolsos são feitos no painel do Stripe.",
+    "reviewDone": "Marcar como resolvido",
+    "reviewDoneTitle": "Este pagamento está resolvido?",
+    "reviewDoneText": "Confirme só depois de reembolsar o pagamento ou de combinar outra solução com o aluno. O pagamento sai desta lista, mas fica no histórico."
   },
   "form": {
     "save": "Salvar",
@@ -77,7 +82,7 @@
     "unexpected": "Não foi possível concluir. Tente novamente.",
     "notFound": "Este registro não existe mais. Atualize a página.",
     "groupHasMembers": "Este grupo ainda tem alunos. Mova-os para outro grupo antes de arquivar.",
-    "automaticRenewal": "Este aluno tem uma renovação automática no cartão. É preciso cancelá-la antes de desativar.",
+    "automaticRenewal": "Não foi possível cancelar a renovação automática do cartão, por isso nada foi alterado. Tente novamente em instantes.",
     "studentNotActive": "Este aluno não está mais ativo. Atualize a página.",
     "studentNotInactive": "Desative o aluno antes de anonimizar os dados.",
     "linkClosed": "Este link não está mais ativo. Atualize a página.",
@@ -260,11 +265,12 @@
     "export": "Exportar dados",
     "deactivate": "Desativar",
     "deactivateTitle": "Desativar este aluno?",
-    "deactivateText": "O aluno sai dos grupos, as assinaturas manuais são canceladas imediatamente e os links não pagos deixam de funcionar. Para voltar, ele precisa de um novo link de inscrição.",
+    "deactivateText": "O aluno sai dos grupos, as assinaturas são canceladas imediatamente, sem reembolso, e os links não pagos deixam de funcionar. O cartão deixa de ser cobrado. Para voltar, ele precisa de um novo link de inscrição.",
     "anonymise": "Anonimizar",
     "anonymiseTitle": "Apagar os dados pessoais?",
-    "anonymiseText": "O nome, o telefone e o e-mail são apagados para sempre. Os pagamentos ficam guardados sem identificação. Não é possível desfazer. Se o aluno pediu uma cópia, exporte antes.",
-    "anonymisedNote": "Os dados pessoais deste aluno foram apagados."
+    "anonymiseText": "O nome, o telefone e o e-mail são apagados para sempre. Os pagamentos ficam guardados sem identificação. Não é possível desfazer. Se o aluno pediu uma cópia, exporte antes. Se ele pagou com cartão, apague também o cliente no painel do Stripe.",
+    "anonymisedNote": "Os dados pessoais deste aluno foram apagados.",
+    "endsThen": "Termina nesta data"
   },
   "links": {
     "title": "Links",
@@ -335,7 +341,8 @@
     "AMOUNT_MISMATCH": "O valor pago é diferente do valor combinado.",
     "CURRENCY_MISMATCH": "O aluno escolheu {country}, que paga em outra moeda. Crie um link com um preço especial na moeda certa, ou sem preço especial.",
     "PRICE_MISSING": "O aluno escolheu {country}, e o plano não tem preço para esse país. Adicione o preço ao plano.",
-    "ALREADY_ENROLLED": "O telefone informado é de um aluno que já está neste grupo."
+    "ALREADY_ENROLLED": "O telefone informado é de um aluno que já está neste grupo.",
+    "SUBSCRIPTION_ENDED": "O pagamento chegou depois que a assinatura terminou."
   },
   "join": {
     "title": "Inscrição",
@@ -360,7 +367,7 @@
     "privacy": "Usamos estes dados apenas para a sua inscrição e os seus pagamentos.",
     "validUntil": "Link pessoal, válido até {date}.",
     "doneTitle": "Dados confirmados",
-    "doneText": "Obrigado. O pagamento online ainda não está disponível: continue a conversa no WhatsApp para concluir a inscrição.",
+    "doneText": "Obrigado. Ainda não é possível pagar online a partir do seu país: continue a conversa no WhatsApp para concluir a inscrição.",
     "paidTitle": "Este link já foi usado",
     "paidText": "Cada link serve para uma só inscrição. Se você ainda não se inscreveu, peça um novo link na conversa do WhatsApp.",
     "expiredTitle": "Este link expirou",
@@ -382,7 +389,30 @@
       "GW": "hora da Guiné-Bissau",
       "ST": "hora de São Tomé e Príncipe",
       "TL": "hora de Timor-Leste"
+    },
+    "submitAndPay": "Continuar para o pagamento",
+    "renews": {
+      "MONTH": "O cartão é cobrado automaticamente todos os meses, até você cancelar.",
+      "QUARTER": "O cartão é cobrado automaticamente a cada três meses, até você cancelar.",
+      "YEAR": "O cartão é cobrado automaticamente todos os anos, até você cancelar."
     }
+  },
+  "checkout": {
+    "title": "Pagamento",
+    "waitingTitle": "Confirmando o pagamento…",
+    "waitingText": "Costuma levar poucos segundos. Não feche esta página.",
+    "waitingSlow": "Está demorando mais que o normal. Não pague de novo: você pode fechar esta página e abri-la mais tarde.",
+    "confirmedTitle": "Inscrição confirmada",
+    "confirmedText": "Recebemos o seu pagamento. Você já faz parte do grupo {group}.",
+    "openWhatsapp": "Entrar no grupo do WhatsApp",
+    "whatsappHelp": "O convite é só para você. Não compartilhe.",
+    "noWhatsapp": "Você vai receber os próximos passos na conversa do WhatsApp.",
+    "paidUntil": "{plan}, pago até {date}.",
+    "reviewTitle": "Recebemos o seu pagamento",
+    "reviewText": "Não foi possível concluir a inscrição automaticamente, e não haverá mais cobranças. Continue a conversa no WhatsApp para combinarmos a solução ou o reembolso.",
+    "notPaidTitle": "O pagamento não foi concluído",
+    "notPaidText": "Nada foi cobrado. Você pode tentar de novo com o mesmo link.",
+    "tryAgain": "Tentar de novo"
   },
   "pagination": {
     "label": "Páginas",

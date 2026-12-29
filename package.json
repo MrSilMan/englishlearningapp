@@ -10,6 +10,7 @@
     "postinstall": "prisma generate",
     "dev": "next dev",
     "dev:worker": "tsx watch --env-file-if-exists=.env src/worker/index.ts",
+    "dev:fake-stripe": "tsx --env-file-if-exists=.env tests/fake-stripe/server.ts",
     "build": "next build && npm run build:worker",
     "build:worker": "node scripts/build-worker.mjs",
     "lint": "eslint .",
@@ -43,6 +44,7 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "server-only": "0.0.1",
+    "stripe": "23.4.0",
     "winston": "3.19.0",
     "zod": "4.6.7"
   },

@@ -1,6 +1,10 @@
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { Client } from "pg";
+import { FAKE_STRIPE_KEY, FAKE_WEBHOOK_SECRET } from "./fake-stripe/fake-stripe";
+
+/** Where each suite runs its fake Stripe. */
+export const FAKE_STRIPE_PORTS: Record<number, number> = { 1: 12121, 2: 12122 };
 
 /** Tests never touch the development data: each suite has its own database and Redis index. */
 export function testEnv(suffix: string, redisIndex: number): Record<string, string> {
@@ -18,6 +22,11 @@ export function testEnv(suffix: string, redisIndex: number): Record<string, stri
     APP_URL: process.env.APP_URL ?? "http://localhost:3000",
     BETTER_AUTH_SECRET: "test-secret-test-secret-test-secret",
     LOG_LEVEL: "error",
+    // Always the fake Stripe, even when .env has real keys.
+    STRIPE_SECRET_KEY: FAKE_STRIPE_KEY,
+    STRIPE_WEBHOOK_SECRET: FAKE_WEBHOOK_SECRET,
+    STRIPE_API_URL: `http://127.0.0.1:${FAKE_STRIPE_PORTS[redisIndex]}`,
+    CARD_PAYMENTS_ENABLED: "true",
   };
 }
 

@@ -20,6 +20,28 @@ describe("parseEnv", () => {
     expect(() => parseEnv({})).toThrow(/APP_URL[\s\S]*DATABASE_URL[\s\S]*REDIS_URL/);
   });
 
+  it("needs both Stripe values or neither", () => {
+    const stripe = { STRIPE_SECRET_KEY: "sk_test_abc", STRIPE_WEBHOOK_SECRET: "whsec_abc" };
+    expect(parseEnv({ ...valid, ...stripe }).CARD_PAYMENTS_ENABLED).toBe(true);
+    expect(parseEnv({ ...valid, ...stripe, CARD_PAYMENTS_ENABLED: "false" }).CARD_PAYMENTS_ENABLED).toBe(false);
+    expect(parseEnv({ ...valid, STRIPE_SECRET_KEY: "", STRIPE_WEBHOOK_SECRET: "" }).STRIPE_SECRET_KEY).toBeUndefined();
+    expect(() => parseEnv({ ...valid, STRIPE_SECRET_KEY: "sk_test_abc" })).toThrow("STRIPE_WEBHOOK_SECRET");
+    expect(() => parseEnv({ ...valid, STRIPE_WEBHOOK_SECRET: "whsec_abc" })).toThrow("STRIPE_SECRET_KEY");
+    expect(() => parseEnv({ ...valid, ...stripe, STRIPE_SECRET_KEY: "pk_test_abc" })).toThrow("STRIPE_SECRET_KEY");
+  });
+
+  it("never lets a real key or another server near the fake Stripe", () => {
+    const test = { ...valid, STRIPE_SECRET_KEY: "sk_test_abc", STRIPE_WEBHOOK_SECRET: "whsec_abc" };
+    const local = "http://127.0.0.1:12111";
+    expect(parseEnv({ ...test, STRIPE_API_URL: local }).STRIPE_API_URL).toBe(local);
+    for (const STRIPE_API_URL of ["http://example.com", "http://localhost.example.com", "https://127.0.0.1", "http://10.0.0.1"]) {
+      expect(() => parseEnv({ ...test, STRIPE_API_URL }), STRIPE_API_URL).toThrow("STRIPE_API_URL");
+    }
+    for (const STRIPE_SECRET_KEY of ["sk_live_abc", "rk_live_abc"]) {
+      expect(() => parseEnv({ ...test, STRIPE_SECRET_KEY, STRIPE_API_URL: local })).toThrow("STRIPE_API_URL");
+    }
+  });
+
   it("rejects the wrong protocol without printing the value", () => {
     let message = "";
     try {

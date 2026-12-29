@@ -137,7 +137,7 @@ describe("moving students", () => {
       const student = await createStudentRow({}, from.id);
       await Promise.all([
         moveStudents(db, actor, { sourceGroupId: from.id, targetGroupId: to.id, studentIds: [student.id] }),
-        deactivateStudent(db, actor, student.id),
+        deactivateStudent(db, [], actor, student.id),
       ]);
       expect(await groupsOf(student.id)).toEqual([]);
     }

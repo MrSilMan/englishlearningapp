@@ -83,6 +83,7 @@ enum ReviewReason {
   CURRENCY_MISMATCH
   PRICE_MISSING
   ALREADY_ENROLLED
+  SUBSCRIPTION_ENDED
 }
 
 // Manager login (Better Auth)
@@ -341,6 +342,7 @@ model Payment {
   @@index([status, expiresAt])
   @@index([paidAt, currency])
   @@index([subscriptionId])
+  @@index([paymentLinkId])
 }
 
 model WebhookEvent {

@@ -5,6 +5,8 @@ import { redirect } from "next/navigation";
 import type { ActionResult, FormState } from "@/lib/form-state";
 import { idSchema, text, toFormState } from "@/lib/validation";
 import { managerAction } from "@/server/actions/manager-action";
+import { getProviders } from "@/server/payments/registry";
+import { closeCheckouts } from "@/server/services/checkout";
 import { anonymiseStudent } from "@/server/services/student-privacy";
 import { deactivateStudent, studentSchema, updateStudent } from "@/server/services/students";
 
@@ -31,8 +33,11 @@ export async function updateStudentAction(id: string, _previous: FormState, form
 
 export async function deactivateStudentAction(id: string): Promise<ActionResult> {
   return managerAction("student.deactivate", async ({ db, managerId }) => {
-    const result = await deactivateStudent(db, managerId, idSchema.parse(id));
+    const studentId = idSchema.parse(id);
+    const providers = getProviders();
+    const result = await deactivateStudent(db, providers, managerId, studentId);
     if (result !== "ok") return { error: result };
+    await closeCheckouts(db, providers, { subscription: { studentId } });
     refresh();
     return {};
   });

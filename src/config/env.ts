@@ -4,20 +4,41 @@ import { z } from "zod";
 const optional = <T extends z.ZodType>(schema: T) =>
   z.preprocess((value) => (value === "" ? undefined : value), schema.optional());
 
-const envSchema = z.object({
-  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
-  APP_URL: z.url({ protocol: /^https?$/ }),
-  LOG_LEVEL: optional(z.enum(["error", "warn", "info", "http", "debug"])),
-  DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
-  REDIS_URL: z.url({ protocol: /^rediss?$/ }),
-  // Signs login sessions. Generate one with: openssl rand -base64 32
-  BETTER_AUTH_SECRET: z.string().min(32),
-  // Proxies in front of the app that append to X-Forwarded-For. 0 means none is trusted.
-  TRUSTED_PROXY_HOPS: z.preprocess((value) => (value === "" ? undefined : value), z.coerce.number().int().min(0).max(5).default(0)),
-  SENTRY_DSN: optional(z.url()),
-  SENTRY_ENVIRONMENT: optional(z.string()),
-  SENTRY_RELEASE: optional(z.string()),
-});
+const LOCAL_HOSTS = ["localhost", "127.0.0.1"];
+
+const envSchema = z
+  .object({
+    NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+    APP_URL: z.url({ protocol: /^https?$/ }),
+    LOG_LEVEL: optional(z.enum(["error", "warn", "info", "http", "debug"])),
+    DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+    REDIS_URL: z.url({ protocol: /^rediss?$/ }),
+    // Signs login sessions. Generate one with: openssl rand -base64 32
+    BETTER_AUTH_SECRET: z.string().min(32),
+    // Proxies in front of the app that append to X-Forwarded-For. 0 means none is trusted.
+    TRUSTED_PROXY_HOPS: z.preprocess((value) => (value === "" ? undefined : value), z.coerce.number().int().min(0).max(5).default(0)),
+    SENTRY_DSN: optional(z.url()),
+    SENTRY_ENVIRONMENT: optional(z.string()),
+    SENTRY_RELEASE: optional(z.string()),
+    // Without these two, the join page asks the student to continue on WhatsApp instead of paying.
+    STRIPE_SECRET_KEY: optional(z.string().regex(/^(sk|rk)_(test|live)_/, "must start with sk_test_, sk_live_, rk_test_ or rk_live_")),
+    STRIPE_WEBHOOK_SECRET: optional(z.string().startsWith("whsec_")),
+    // Only for tests: a fake Stripe on this computer.
+    STRIPE_API_URL: optional(z.url({ protocol: /^http$/ })),
+    CARD_PAYMENTS_ENABLED: z.preprocess((value) => (value === "" ? undefined : value), z.stringbool().default(true)),
+  })
+  .superRefine((env, context) => {
+    const problem = (name: keyof typeof env, message: string) =>
+      context.addIssue({ code: "custom", path: [name], message });
+
+    if (env.STRIPE_SECRET_KEY && !env.STRIPE_WEBHOOK_SECRET) problem("STRIPE_WEBHOOK_SECRET", "is needed with STRIPE_SECRET_KEY");
+    if (env.STRIPE_WEBHOOK_SECRET && !env.STRIPE_SECRET_KEY) problem("STRIPE_SECRET_KEY", "is needed with STRIPE_WEBHOOK_SECRET");
+    if (env.STRIPE_API_URL) {
+      // A real key must never be sent anywhere except Stripe.
+      if (!LOCAL_HOSTS.includes(new URL(env.STRIPE_API_URL).hostname)) problem("STRIPE_API_URL", "must be on this computer");
+      if (env.STRIPE_SECRET_KEY?.includes("_live_")) problem("STRIPE_API_URL", "cannot be used with a live key");
+    }
+  });
 
 export type Env = z.infer<typeof envSchema>;
 

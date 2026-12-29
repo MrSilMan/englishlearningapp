@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { ConfirmAction } from "@/components/form/confirm-action";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -163,7 +164,12 @@ export default async function StudentPage({ params }: PageProps<"/alunos/[id]">)
                       </TableCell>
                       <TableCell className="hidden tabular-nums sm:table-cell">{amount}</TableCell>
                       <TableCell className="hidden sm:table-cell">{renewal}</TableCell>
-                      <TableCell>{date(isLive ? subscription.currentPeriodEnd : null)}</TableCell>
+                      <TableCell className="whitespace-normal">
+                        {date(isLive ? subscription.currentPeriodEnd : null)}
+                        {isLive && subscription.cancelAtPeriodEnd && (
+                          <span className="block text-muted-foreground">{t("students.endsThen")}</span>
+                        )}
+                      </TableCell>
                     </TableRow>
                   );
                 })}
@@ -196,8 +202,13 @@ export default async function StudentPage({ params }: PageProps<"/alunos/[id]">)
                     <TableCell className="tabular-nums">
                       {formatMoney(payment.amount, payment.currency, locale)}
                     </TableCell>
-                    <TableCell>
-                      <StatusBadge kind="payment" status={payment.status} />
+                    <TableCell className="whitespace-normal">
+                      <span className="flex flex-wrap gap-1">
+                        <StatusBadge kind="payment" status={payment.status} />
+                        {payment.reviewReason && !payment.reviewedAt && (
+                          <Badge variant="destructive">{t("links.needsReview")}</Badge>
+                        )}
+                      </span>
                     </TableCell>
                     <TableCell className="hidden sm:table-cell">{t(`labels.method.${payment.method}`)}</TableCell>
                     <TableCell className="hidden whitespace-normal sm:table-cell">{payment.planName}</TableCell>

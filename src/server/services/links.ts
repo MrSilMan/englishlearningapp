@@ -82,13 +82,11 @@ async function findTargetProblem(
     customCurrency: string | null;
   },
 ): Promise<TargetProblem | null> {
-  const [group, plan] = await Promise.all([
-    tx.group.findUnique({
-      where: { id: link.groupId },
-      select: { archivedAt: true, capacity: true, _count: { select: { memberships: { where: { leftAt: null } } } } },
-    }),
-    tx.plan.findUnique({ where: { id: link.planId }, include: { prices: true } }),
-  ]);
+  const group = await tx.group.findUnique({
+    where: { id: link.groupId },
+    select: { archivedAt: true, capacity: true, _count: { select: { memberships: { where: { leftAt: null } } } } },
+  });
+  const plan = await tx.plan.findUnique({ where: { id: link.planId }, include: { prices: true } });
   if (!group || group.archivedAt) return "groupUnavailable";
   if (group.capacity !== null && group._count.memberships >= group.capacity) return "groupFull";
   if (!plan?.active) return "planUnavailable";

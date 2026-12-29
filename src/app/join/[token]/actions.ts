@@ -2,6 +2,7 @@
 
 import { refresh } from "next/cache";
 import { cookies, headers } from "next/headers";
+import { redirect } from "next/navigation";
 import { getEnv } from "@/config/env";
 import { LOCALE_COOKIE, localeForCountry } from "@/config/markets";
 import type { FormState } from "@/lib/form-state";
@@ -10,10 +11,13 @@ import { runAction } from "@/server/actions/run-action";
 import { getManager } from "@/server/auth/session";
 import { getDb } from "@/server/db/client";
 import { readToken } from "@/server/links/token";
+import { getProviders } from "@/server/payments/registry";
 import { getClientIp } from "@/server/rate-limit/client-ip";
 import { allowJoinSubmit, allowJoinView } from "@/server/rate-limit/join";
+import { startCheckout } from "@/server/services/checkout";
 import { confirmJoin, markLinkOpened } from "@/server/services/join";
 import { studentSchema } from "@/server/services/students";
+import { CHECKOUT_COOKIE } from "./checkout-cookie";
 
 const visitorIp = async () => getClientIp(await headers(), getEnv().TRUSTED_PROXY_HOPS);
 
@@ -31,6 +35,7 @@ export async function openLinkAction(token: string): Promise<void> {
   });
 }
 
+/** `done` means the details are saved but there is no way to pay online from that country. */
 export type JoinFormState = FormState & { done?: true };
 
 export async function confirmJoinAction(
@@ -38,7 +43,7 @@ export async function confirmJoinAction(
   _previous: JoinFormState,
   formData: FormData,
 ): Promise<JoinFormState> {
-  return runAction("join.confirm", async (): Promise<JoinFormState> => {
+  const result = await runAction("join.confirm", async (): Promise<JoinFormState & { checkoutUrl?: string }> => {
     const tokenHash = readToken(token);
     if (!tokenHash) return { error: "linkClosed" };
     if (!(await allowJoinSubmit(tokenHash, await visitorIp()))) return { error: "rateLimited" };
@@ -51,16 +56,41 @@ export async function confirmJoinAction(
     });
     if (!parsed.success) return toFormState(parsed.error);
 
-    const result = await confirmJoin(getDb(), tokenHash, parsed.data);
-    if (!result.ok) {
+    const { country, email } = parsed.data;
+    const confirmed = await confirmJoin(getDb(), tokenHash, parsed.data);
+    if (!confirmed.ok) {
       // Shows the page that explains why the link stopped working.
-      if (result.error === "linkClosed") refresh();
-      return { error: result.error };
+      if (confirmed.error === "linkClosed") refresh();
+      return { error: confirmed.error };
     }
-    (await cookies()).set(LOCALE_COOKIE, localeForCountry(parsed.data.country), {
-      maxAge: 60 * 60 * 24 * 365,
-      sameSite: "lax",
+    const cookieJar = await cookies();
+    cookieJar.set(LOCALE_COOKIE, localeForCountry(country), { maxAge: 60 * 60 * 24 * 365, sameSite: "lax" });
+
+    const { APP_URL } = getEnv();
+    const joinUrl = new URL(`/join/${token}`, APP_URL);
+    const checkout = await startCheckout(getDb(), getProviders(), {
+      linkId: confirmed.linkId,
+      studentId: confirmed.studentId,
+      country,
+      email,
+      // Not URLSearchParams: Stripe needs to find its placeholder exactly as written.
+      statusUrl: (reference) => `${joinUrl.href}/pagamento?sessao=${reference}`,
+      cancelUrl: joinUrl.href,
     });
-    return { done: true };
+    if (!checkout.ok) {
+      if (checkout.error === "noMethod") return { done: true };
+      if (checkout.error === "linkClosed") refresh();
+      return { error: checkout.error };
+    }
+    cookieJar.set(CHECKOUT_COOKIE, checkout.reference, {
+      path: joinUrl.pathname,
+      maxAge: 60 * 60 * 24,
+      httpOnly: true,
+      sameSite: "lax",
+      secure: joinUrl.protocol === "https:",
+    });
+    return { checkoutUrl: checkout.url };
   });
+  if ("checkoutUrl" in result && result.checkoutUrl) redirect(result.checkoutUrl);
+  return result;
 }

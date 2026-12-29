@@ -25,6 +25,8 @@ type CountryOption = {
   label: string;
   /** Null when this link cannot be paid from that country. */
   price: string | null;
+  /** Explains automatic charges. Null when the student pays each time. */
+  renewal: string | null;
   /** The lessons on that country's clock. */
   schedule: string;
   clock: string;
@@ -37,7 +39,7 @@ type JoinFormProps = {
   countries: CountryOption[];
   /** Used until the student chooses a country. */
   groupClock: { schedule: string; clock: string };
-  defaults: { name: string; phone: string; country: CountryCode | null };
+  defaults: { name: string; phone: string; email: string; country: CountryCode | null };
   validUntil: string;
 };
 
@@ -95,6 +97,7 @@ export function JoinForm({ action, group, planName, countries, groupClock, defau
             <p aria-live="polite" className={selected?.price ? "text-xl font-semibold" : "mt-1"}>
               {selected ? (selected.price ?? t("priceUnavailable")) : t("priceNoCountry")}
             </p>
+            {selected?.renewal && <p className="mt-1 text-sm text-muted-foreground">{selected.renewal}</p>}
           </div>
         </CardContent>
       </Card>
@@ -145,11 +148,19 @@ export function JoinForm({ action, group, planName, countries, groupClock, defau
         </Field>
         <Field name="email" label={t("email")} help={t("emailHelp")} error={errors.email}>
           {(control) => (
-            <Input {...control} type="email" autoComplete="email" maxLength={254} required className="h-11 bg-background" />
+            <Input
+              {...control}
+              type="email"
+              defaultValue={defaults.email}
+              autoComplete="email"
+              maxLength={254}
+              required
+              className="h-11 bg-background"
+            />
           )}
         </Field>
         <Button type="submit" size="lg" className="h-12 text-base" disabled={pending}>
-          {pending ? t("submitting") : t("submit")}
+          {pending ? t("submitting") : t(selected?.renewal ? "submitAndPay" : "submit")}
         </Button>
         <p className="text-sm text-muted-foreground">
           {t("privacy")} {t("validUntil", { date: validUntil })}

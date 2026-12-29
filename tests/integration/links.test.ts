@@ -265,11 +265,13 @@ describe("confirming details", () => {
   });
 
   it("creates one student when the same phone number is sent several times at once", async () => {
-    const links = [await newLink(), await newLink(), await newLink()];
-    const details = person();
-    const results = await Promise.all([...links, ...links].map(({ tokenHash }) => confirmJoin(db, tokenHash, details)));
-    expect(results.every(({ ok }) => ok)).toBe(true);
-    expect(await db.student.count({ where: { phone: details.phone } })).toBe(1);
+    for (let round = 0; round < 15; round++) {
+      const links = [await newLink(), await newLink(), await newLink()];
+      const details = person();
+      const results = await Promise.all([...links, ...links].map(({ tokenHash }) => confirmJoin(db, tokenHash, details)));
+      expect(results.every(({ ok }) => ok)).toBe(true);
+      expect(await db.student.count({ where: { phone: details.phone } })).toBe(1);
+    }
   });
 
   it("handles two people using the same link at once without mixing their details", async () => {
@@ -292,7 +294,7 @@ describe("other parts of the app", () => {
     const joined = await confirmJoin(db, link.tokenHash, person());
     const studentId = joined.ok ? joined.studentId : "";
     expect(await exportStudent(db, actor, studentId)).toMatchObject({ links: [{ confirmedEmail: "ana@example.com" }] });
-    expect(await deactivateStudent(db, actor, studentId)).toBe("ok");
+    expect(await deactivateStudent(db, [], actor, studentId)).toBe("ok");
     expect((await getJoinPage(db, link.tokenHash))?.state).toBe("revoked");
     expect(await anonymiseStudent(db, actor, studentId)).toBe("ok");
     const nothing = { prefillName: null, prefillPhone: null, confirmedName: null, confirmedEmail: null };

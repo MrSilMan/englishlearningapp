@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
 import { cookies, headers } from "next/headers";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { NextIntlClientProvider } from "next-intl";
 import { getMessages, getTranslations } from "next-intl/server";
-import type { ReactNode } from "react";
 import { getEnv } from "@/config/env";
 import { COUNTRY_CODES, isLocale, LOCALE_COOKIE, localeForCountry, MARKETS, type Locale } from "@/config/markets";
 import { countryNames } from "@/lib/country-names";
@@ -13,11 +12,15 @@ import { convertSchedule, formatSchedule } from "@/lib/schedule";
 import { getDb } from "@/server/db/client";
 import { readToken } from "@/server/links/token";
 import { getClientIp } from "@/server/rate-limit/client-ip";
+import { findMethods, getProviders } from "@/server/payments/registry";
 import { allowJoinView } from "@/server/rate-limit/join";
+import { getCheckoutStatus } from "@/server/services/checkout";
 import { getJoinPage, type JoinState } from "@/server/services/join";
 import { confirmJoinAction } from "./actions";
+import { CHECKOUT_COOKIE } from "./checkout-cookie";
 import { JoinForm } from "./join-form";
 import { MarkOpened } from "./mark-opened";
+import { Shell } from "./shell";
 
 /** Shown in WhatsApp's preview of the link, so it names no one. */
 export async function generateMetadata(): Promise<Metadata> {
@@ -26,7 +29,8 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function JoinPage({ params }: PageProps<"/join/[token]">) {
-  const savedLocale = (await cookies()).get(LOCALE_COOKIE)?.value;
+  const cookieJar = await cookies();
+  const savedLocale = cookieJar.get(LOCALE_COOKIE)?.value;
   const pageLocale = (country: string | null) => (isLocale(savedLocale) ? savedLocale : localeForCountry(country));
 
   const ip = getClientIp(await headers(), getEnv().TRUSTED_PROXY_HOPS);
@@ -34,15 +38,21 @@ export default async function JoinPage({ params }: PageProps<"/join/[token]">) {
 
   const { token } = await params;
   const tokenHash = readToken(token);
-  const page = tokenHash && (await getJoinPage(getDb(), tokenHash));
+  const checkoutReference = cookieJar.get(CHECKOUT_COOKIE)?.value;
+  const page = tokenHash && (await getJoinPage(getDb(), tokenHash, checkoutReference));
   if (!page) notFound();
+  if (page.state === "paid" && checkoutReference && (await getCheckoutStatus(getDb(), tokenHash, checkoutReference))) {
+    // The student who paid opens the link again: show the confirmation and the WhatsApp invite.
+    redirect(`/join/${token}/pagamento?sessao=${encodeURIComponent(checkoutReference)}`);
+  }
   const locale = pageLocale(page.country);
   if (page.state !== "open") return <Message state={page.state} locale={locale} />;
 
   const { group, plan, prices } = page;
-  const [t, tInterval, messages] = await Promise.all([
+  const [t, tInterval, tRenews, messages] = await Promise.all([
     getTranslations({ locale, namespace: "join" }),
     getTranslations({ locale, namespace: "labels.perInterval" }),
+    getTranslations({ locale, namespace: "join.renews" }),
     getMessages({ locale }),
   ]);
   const names = countryNames(locale);
@@ -66,10 +76,12 @@ export default async function JoinPage({ params }: PageProps<"/join/[token]">) {
           countries={COUNTRY_CODES.map((code) => {
             const price = prices[code];
             const amount = price.ok && formatMoney(price.amount, price.currency, localeForCountry(code));
+            const [option] = price.ok ? findMethods(getProviders(), code, price.currency) : [];
             return {
               code,
               label: names[code],
               price: amount ? `${amount} ${tInterval(plan.interval)}` : null,
+              renewal: option?.support.renewalMode === "AUTOMATIC" ? tRenews(plan.interval) : null,
               schedule: onClock(MARKETS[code].timeZone),
               clock: t(`clock.${code}`),
             };
@@ -82,6 +94,7 @@ export default async function JoinPage({ params }: PageProps<"/join/[token]">) {
             name: page.name ?? "",
             phone: page.phone ? formatPhone(page.phone) : "",
             country: page.country,
+            email: page.email ?? "",
           }}
           validUntil={new Intl.DateTimeFormat(locale, {
             dateStyle: "short",
@@ -92,17 +105,6 @@ export default async function JoinPage({ params }: PageProps<"/join/[token]">) {
         <MarkOpened token={token} />
       </NextIntlClientProvider>
     </Shell>
-  );
-}
-
-function Shell({ locale, children }: { locale: Locale; children: ReactNode }) {
-  return (
-    <div lang={locale} className="min-h-dvh bg-muted">
-      <header className="border-b bg-background">
-        <p className="mx-auto max-w-lg px-4 py-3 font-semibold">NewFluent</p>
-      </header>
-      <main className="mx-auto max-w-lg px-4 py-8">{children}</main>
-    </div>
   );
 }
 

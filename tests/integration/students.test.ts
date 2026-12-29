@@ -111,20 +111,18 @@ describe("deactivating and anonymising", () => {
 
   it("ends groups, manual subscriptions and unpaid links", async () => {
     const { student, subscriptionId, link } = await enrolled();
-    expect(await deactivateStudent(db, actor, student.id)).toBe("ok");
+    expect(await deactivateStudent(db, [], actor, student.id)).toBe("ok");
     expect(await groupsOf(student.id)).toEqual([]);
     expect(await db.subscription.findUniqueOrThrow({ where: { id: subscriptionId } })).toMatchObject({ status: "CANCELED" });
     expect(await db.paymentLink.findUniqueOrThrow({ where: { id: link.id } })).toMatchObject({ status: "REVOKED" });
-    expect(await deactivateStudent(db, actor, student.id)).toBe("studentNotActive");
-    expect(await deactivateStudent(db, actor, "missing")).toBe("notFound");
+    expect(await deactivateStudent(db, [], actor, student.id)).toBe("studentNotActive");
+    expect(await deactivateStudent(db, [], actor, "missing")).toBe("notFound");
   });
 
-  it("refuses while a card is still charged automatically", async () => {
-    const { student, subscriptionId } = await enrolled({ renewalMode: "AUTOMATIC" });
-    expect(await deactivateStudent(db, actor, student.id)).toBe("automaticRenewal");
+  it("refuses when the automatic renewal cannot be cancelled", async () => {
+    const { student } = await enrolled({ renewalMode: "AUTOMATIC" });
+    expect(await deactivateStudent(db, [], actor, student.id)).toBe("automaticRenewal");
     expect(await groupsOf(student.id)).toHaveLength(1);
-    await db.subscription.update({ where: { id: subscriptionId }, data: { cancelAtPeriodEnd: true } });
-    expect(await deactivateStudent(db, actor, student.id)).toBe("ok");
   });
 
   it("exports everything stored about one student", async () => {
@@ -148,7 +146,7 @@ describe("deactivating and anonymising", () => {
       data: { groupId, planId, type: "ENROLMENT", expiresAt: new Date(), prefillName: "Maria", prefillPhone: student.phone },
     });
     expect(await anonymiseStudent(db, actor, student.id)).toBe("studentNotInactive");
-    await deactivateStudent(db, actor, student.id);
+    await deactivateStudent(db, [], actor, student.id);
     expect(await anonymiseStudent(db, actor, student.id)).toBe("ok");
 
     const after = await getStudent(db, student.id);

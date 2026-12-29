@@ -6,6 +6,8 @@ import { studentState, type StudentState } from "@/lib/student-state";
 import { fieldError, requiredText } from "@/lib/validation";
 import type { Db, DbOrTx } from "@/server/db/client";
 import { lockStudents } from "@/server/db/locks";
+import { logger } from "@/server/logging/logger";
+import { findProvider, type Providers } from "@/server/payments/registry";
 import { recordAudit } from "./audit";
 
 export const STUDENTS_PER_PAGE = 25;
@@ -182,18 +184,42 @@ export async function updateStudent(
 export type DeactivateResult = "ok" | "notFound" | "studentNotActive" | "automaticRenewal";
 
 /**
- * Ends everything the student has here: groups, manual subscriptions and unpaid links.
- * Refused while a card is charged automatically, because the provider would keep charging it.
+ * Ends everything the student has here: groups, subscriptions and unpaid links.
+ * Automatic renewals stop at the provider first. If that fails nothing changes, so a card is never
+ * charged for someone who has left.
  */
-export async function deactivateStudent(db: Db, actorId: string, id: string): Promise<DeactivateResult> {
+export async function deactivateStudent(
+  db: Db,
+  providers: Providers,
+  actorId: string,
+  id: string,
+): Promise<DeactivateResult> {
+  const live = { studentId: id, status: { in: ["ACTIVE", "PAST_DUE"] } } satisfies Prisma.SubscriptionWhereInput;
+  const automatic = await db.subscription.findMany({
+    where: { ...live, renewalMode: "AUTOMATIC" },
+    select: { id: true, providerSubscriptionId: true, payments: { select: { provider: true }, take: 1 } },
+  });
+  const stopped: string[] = [];
+  for (const { id: subscriptionId, providerSubscriptionId, payments } of automatic) {
+    const provider = payments[0] && findProvider(providers, payments[0].provider);
+    if (!provider || !providerSubscriptionId) return "automaticRenewal";
+    try {
+      await provider.cancelSubscription(providerSubscriptionId);
+    } catch (error) {
+      logger.error("Could not cancel a renewal", { subscriptionId, error });
+      return "automaticRenewal";
+    }
+    stopped.push(subscriptionId);
+  }
+
   return db.$transaction(async (tx) => {
     const [student] = await lockStudents(tx, [id]);
     if (!student) return "notFound";
-    if (student.status !== "ACTIVE" && student.status !== "PENDING") return "studentNotActive";
-
-    const live = { studentId: id, status: { in: ["ACTIVE", "PAST_DUE"] } } satisfies Prisma.SubscriptionWhereInput;
+    // The provider's own message about the cancellation can arrive before this point.
+    const justEnded = student.status === "INACTIVE" && stopped.length > 0;
+    if (student.status !== "ACTIVE" && student.status !== "PENDING" && !justEnded) return "studentNotActive";
     const renewing = await tx.subscription.count({
-      where: { ...live, renewalMode: "AUTOMATIC", cancelAtPeriodEnd: false },
+      where: { ...live, renewalMode: "AUTOMATIC", id: { notIn: stopped } },
     });
     if (renewing > 0) return "automaticRenewal";
 

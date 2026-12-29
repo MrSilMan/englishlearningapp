@@ -33,7 +33,7 @@ export function joinState(link: CheckedLink, now = new Date()): JoinState {
   return capacity !== null && _count.memberships >= capacity ? "full" : "open";
 }
 
-const joinInclude = {
+export const joinInclude = {
   group: { include: { _count: { select: { memberships: { where: { leftAt: null } } } } } },
   plan: { include: { prices: true } },
 } satisfies Prisma.PaymentLinkInclude;
@@ -42,7 +42,7 @@ const joinInclude = {
  * Everything the join page may show. The WhatsApp invite is left out on purpose: it is only for
  * students who have paid. So is anything about an existing student.
  */
-export async function getJoinPage(db: DbOrTx, tokenHash: string) {
+export async function getJoinPage(db: DbOrTx, tokenHash: string, checkoutReference?: string) {
   const link = await db.paymentLink.findFirst({ where: { tokenHash, type: "ENROLMENT" }, include: joinInclude });
   if (!link) return null;
   const { group, plan, prefillName, prefillPhone, prefillCountry } = link;
@@ -50,11 +50,13 @@ export async function getJoinPage(db: DbOrTx, tokenHash: string) {
   const state = joinState(link);
   if (state !== "open") return { state, country };
 
+  const typed = checkoutReference ? await getTypedDetails(db, link, checkoutReference) : null;
   return {
     state,
-    country,
-    name: prefillName,
-    phone: prefillPhone,
+    country: typed?.country ?? country,
+    name: typed?.name ?? prefillName,
+    phone: typed?.phone ?? prefillPhone,
+    email: typed?.email ?? null,
     expiresAt: link.expiresAt,
     group: {
       name: group.name,
@@ -68,6 +70,30 @@ export async function getJoinPage(db: DbOrTx, tokenHash: string) {
     prices: Object.fromEntries(
       COUNTRY_CODES.map((code) => [code, priceForLink(link, plan.prices, code)]),
     ) as Record<CountryCode, ReturnType<typeof priceForLink>>,
+  };
+}
+
+/**
+ * What this visitor typed before going to the checkout, so coming back does not mean starting over.
+ * Only the browser that opened the checkout knows its reference. Everyone else gets an empty form.
+ */
+async function getTypedDetails(
+  db: DbOrTx,
+  link: { id: string; studentId: string | null; confirmedName: string | null; confirmedEmail: string | null; confirmedCountry: string | null },
+  checkoutSessionId: string,
+) {
+  const payment = await db.payment.findFirst({
+    where: { checkoutSessionId, paymentLinkId: link.id },
+    select: { subscription: { select: { student: { select: { id: true, phone: true } } } } },
+  });
+  const student = payment?.subscription.student;
+  // Someone else has used the link since then, so these details are not theirs.
+  if (!student || student.id !== link.studentId || !isCountryCode(link.confirmedCountry)) return null;
+  return {
+    name: link.confirmedName,
+    phone: student.phone,
+    email: link.confirmedEmail,
+    country: link.confirmedCountry,
   };
 }
 
@@ -88,17 +114,23 @@ export type ConfirmResult =
  * It does not use up the link or give access to the group: only a confirmed payment does.
  */
 export async function confirmJoin(db: Db, tokenHash: string, details: StudentInput): Promise<ConfirmResult> {
-  const attempt = () => db.$transaction((tx) => confirm(tx, tokenHash, details));
-  try {
-    return await attempt();
-  } catch (error) {
-    // Someone used the same new phone number at the same moment. The second attempt finds that record.
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return attempt();
-    throw error;
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+    try {
+      const result = await db.$transaction((tx) => confirm(tx, tokenHash, details));
+      if (result) return result;
+    } catch (error) {
+      // Someone used the same new phone number at the same moment. The next attempt finds that record.
+      if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")) throw error;
+    }
   }
+  throw new Error("Too many people are using this link at once");
 }
 
-async function confirm(tx: DbOrTx, tokenHash: string, details: StudentInput): Promise<ConfirmResult> {
+/** Only requests at the very same moment need another attempt. */
+const MAX_ATTEMPTS = 10;
+
+/** Returns null when another request has just changed which student this is about. */
+async function confirm(tx: DbOrTx, tokenHash: string, details: StudentInput): Promise<ConfirmResult | null> {
   const found = await tx.paymentLink.findFirst({
     where: { tokenHash, type: "ENROLMENT" },
     select: { id: true, studentId: true },
@@ -135,6 +167,8 @@ async function confirm(tx: DbOrTx, tokenHash: string, details: StudentInput): Pr
       },
     },
   });
+  // Locking a student now, after the link, could block another request for ever. Start again instead.
+  if ([link.studentId, existing?.id].some((id) => id && !studentIds.includes(id))) return null;
   if (existing && existing.memberships.length + existing.subscriptions.length > 0) {
     await flag("ALREADY_ENROLLED");
     logger.warn("Join blocked", { linkId: link.id, reason: "ALREADY_ENROLLED" });

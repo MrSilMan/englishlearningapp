@@ -12,8 +12,8 @@ export default defineConfig([
     },
   },
   {
-    // Build scripts print to the terminal.
-    files: ["scripts/**"],
+    // These print to the terminal.
+    files: ["scripts/**", "tests/fake-stripe/server.ts"],
     rules: { "no-console": "off" },
   },
   globalIgnores([".next/**", "dist/**", "coverage/**", "src/generated/**", "playwright-report/**", "test-results/**", "next-env.d.ts"]),

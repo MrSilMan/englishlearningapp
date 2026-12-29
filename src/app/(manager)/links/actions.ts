@@ -4,6 +4,8 @@ import { refresh } from "next/cache";
 import type { ActionResult, FormState } from "@/lib/form-state";
 import { idSchema, text, toFormState } from "@/lib/validation";
 import { managerAction } from "@/server/actions/manager-action";
+import { getProviders } from "@/server/payments/registry";
+import { closeCheckouts } from "@/server/services/checkout";
 import { createLink, linkSchema, regenerateLink, revokeLink } from "@/server/services/links";
 import { shareLink, type SharedLink } from "./share";
 
@@ -31,8 +33,10 @@ export async function createLinkAction(_previous: CreateLinkState, formData: For
 
 export async function revokeLinkAction(id: string): Promise<ActionResult> {
   return managerAction("link.revoke", async ({ db, managerId }) => {
-    const result = await revokeLink(db, managerId, idSchema.parse(id));
+    const paymentLinkId = idSchema.parse(id);
+    const result = await revokeLink(db, managerId, paymentLinkId);
     if (result !== "ok") return { error: result };
+    await closeCheckouts(db, getProviders(), { paymentLinkId });
     refresh();
     return {};
   });
@@ -40,8 +44,10 @@ export async function revokeLinkAction(id: string): Promise<ActionResult> {
 
 export async function regenerateLinkAction(id: string): Promise<ActionResult & { created?: SharedLink }> {
   return managerAction("link.regenerate", async ({ db, managerId, timeZone }) => {
-    const result = await regenerateLink(db, managerId, idSchema.parse(id), timeZone);
+    const paymentLinkId = idSchema.parse(id);
+    const result = await regenerateLink(db, managerId, paymentLinkId, timeZone);
     if (!result.ok) return { error: result.error };
+    await closeCheckouts(db, getProviders(), { paymentLinkId });
     refresh();
     return { created: await shareLink(result.link, timeZone) };
   });

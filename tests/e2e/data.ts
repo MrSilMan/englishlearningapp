@@ -13,15 +13,15 @@ async function run<T>(work: (client: Client) => Promise<T>): Promise<T> {
 }
 
 /** Students join only by paying, so tests add them straight to the database. */
-export async function addGroupWithStudents(names: string[], options: { capacity?: number } = {}) {
+export async function addGroupWithStudents(names: string[], options: { capacity?: number; whatsapp?: string } = {}) {
   const groupId = randomUUID();
   const groupName = `Turma ${groupId.slice(0, 8)}`;
   const students = names.map((name) => ({ id: randomUUID(), name: `${name} ${groupId.slice(0, 8)}` }));
   await run(async (client) => {
     await client.query(
-      `INSERT INTO "Group" ("id", "name", "level", "schedule", "timeZone", "teacherName", "capacity", "updatedAt")
-       VALUES ($1, $2, 'A1', '[]', 'Africa/Luanda', 'Rui', $3, now())`,
-      [groupId, groupName, options.capacity ?? null],
+      `INSERT INTO "Group" ("id", "name", "level", "schedule", "timeZone", "teacherName", "capacity", "whatsappInviteUrl", "updatedAt")
+       VALUES ($1, $2, 'A1', '[]', 'Africa/Luanda', 'Rui', $3, $4, now())`,
+      [groupId, groupName, options.capacity ?? null, options.whatsapp ?? null],
     );
     for (const { id, name } of students) {
       await client.query(

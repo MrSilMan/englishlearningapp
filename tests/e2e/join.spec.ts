@@ -44,8 +44,9 @@ async function expectAccessible(page: Page) {
   expect.soft(overflow, `${page.url()} scrolls sideways`).toBeLessThanOrEqual(0);
 }
 
-test("the manager sends a link and the student confirms their details", async ({ page, browser, context }) => {
-  const { groupId, groupName } = await addGroupWithStudents([]);
+test("the manager sends a link, the student pays and appears as active in the group", async ({ page, browser, context }) => {
+  const invite = "https://chat.whatsapp.com/turma";
+  const { groupId, groupName } = await addGroupWithStudents([], { whatsapp: invite });
   const phone = portuguesePhone();
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto(`/grupos/${groupId}`);
@@ -79,6 +80,7 @@ test("the manager sends a link and the student confirms their details", async ({
   await expect(student.getByLabel("Nome completo")).toHaveValue("Marta Reis");
   await expect(student.getByLabel("País")).toHaveValue("PT");
   await expect(student.getByText(/^25,00\s€ por mês$/)).toBeVisible();
+  await expect(student.getByText("O cartão é cobrado automaticamente todos os meses, até cancelar.")).toBeVisible();
   await expectAccessible(student);
 
   // Another country changes the price, and Brazil also the language. Nothing typed is lost.
@@ -96,18 +98,50 @@ test("the manager sends a link and the student confirms their details", async ({
   await student.getByRole("button", { name: "Continuar" }).click();
   await expect(student.getByLabel("Email")).toBeFocused();
   await student.getByLabel("Email").fill("marta@example.com");
-  await student.getByRole("button", { name: "Continuar" }).click();
-  await expect(heading(student, "Dados confirmados")).toBeFocused();
-  await expectAccessible(student);
+  await student.getByRole("button", { name: "Continuar para o pagamento" }).click();
+
+  // Going back from the checkout keeps what was typed, only in this browser.
+  await expect(heading(student, "Stripe de teste")).toBeVisible();
+  await expect(student.getByText("25 EUR")).toBeVisible();
+  await student.getByRole("link", { name: "Voltar" }).click();
+  await expect(student.getByLabel("Email")).toHaveValue("marta@example.com");
+  await expect(student.getByLabel("Nome completo")).toHaveValue("Marta Sousa Reis");
+  const stranger = await openAsStudent(browser, url);
+  await expect(stranger.getByLabel("Email")).toHaveValue("");
 
   await page.reload();
-  await expect(heading(page, "Marta Sousa Reis")).toBeVisible();
   await expect(page.getByText("Aberto", { exact: true })).toBeVisible();
   await expect(page.getByText("marta@example.com")).toBeVisible();
   await page.getByRole("link", { name: "Abrir ficha do aluno" }).click();
-  await expect(page.getByText("Pendente")).toBeVisible();
+  await expect(heading(page, "Marta Sousa Reis")).toBeVisible();
   await expect(page.getByText("Não está em nenhum grupo.")).toBeVisible();
-  await student.context().close();
+
+  // The page waits for the webhook, and then shows the invite.
+  await student.getByRole("button", { name: "Continuar para o pagamento" }).click();
+  await student.getByRole("button", { name: "Pagar" }).click();
+  await expect(heading(student, "A confirmar o pagamento…")).toBeVisible();
+  await expectAccessible(student);
+  await expect(heading(student, "Inscrição confirmada")).toBeVisible({ timeout: 15_000 });
+  await expect(student.getByRole("link", { name: "Entrar no grupo do WhatsApp" })).toHaveAttribute("href", invite);
+  await expectAccessible(student);
+
+  await page.reload();
+  await expect(page.getByText("Ativo", { exact: true })).toBeVisible();
+  await expect(page.getByText("Automática").filter({ visible: true })).toBeVisible();
+  await expect(page.getByText("Pago", { exact: true })).toBeVisible();
+  await expectAccessible(page);
+  await page.goto(`/grupos/${groupId}`);
+  await expect(page.getByRole("link", { name: "Marta Sousa Reis" })).toBeVisible();
+
+  // Opening the link again leads back to the invite in the browser that paid.
+  await student.goto(url);
+  await expect(student.getByRole("link", { name: "Entrar no grupo do WhatsApp" })).toBeVisible();
+
+  // The link is used up, and it does not give the invite to anyone else.
+  await stranger.reload();
+  await expect(heading(stranger, "Este link já foi usado")).toBeVisible();
+  expect(await stranger.content()).not.toContain(invite);
+  await Promise.all([student, stranger].map((other) => other.context().close()));
 });
 
 test("a price in the wrong currency is blocked and flagged for the manager", async ({ page, browser }) => {
@@ -135,6 +169,30 @@ test("a price in the wrong currency is blocked and flagged for the manager", asy
   await expect(student.getByText(/^20,00\s€ por mês$/)).toBeVisible();
   await student.getByLabel("Telefone").fill("+244 923 000 000");
   await expect(student.getByLabel("País")).toHaveValue("PT");
+  await student.context().close();
+});
+
+test("a payment that cannot give a place goes to the manager", async ({ page, browser }) => {
+  const { groupId, groupName } = await addGroupWithStudents(["Rui"]);
+  const { url } = await createLink(page, { groupId, name: "Carla Dias", phone: `+351 ${portuguesePhone()}` });
+  const student = await openAsStudent(browser, url);
+  await student.getByLabel("Email").fill("carla@example.com");
+  await student.getByRole("button", { name: "Continuar para o pagamento" }).click();
+  await expect(heading(student, "Stripe de teste")).toBeVisible();
+  await fillGroup(groupId);
+  await student.getByRole("button", { name: "Pagar" }).click();
+  await expect(heading(student, "Recebemos o seu pagamento")).toBeVisible({ timeout: 15_000 });
+  await expect(student.getByText(/não haverá mais cobranças/)).toBeVisible();
+  await expectAccessible(student);
+
+  await page.goto("/painel");
+  const payment = page.getByRole("listitem").filter({ hasText: groupName });
+  await expect(payment).toContainText("O pagamento chegou depois de o grupo encher.");
+  await expect(payment).toContainText(/25,00\s€/);
+  await expectAccessible(page);
+  await payment.getByRole("button", { name: "Marcar como resolvido" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Marcar como resolvido" }).click();
+  await expect(payment).toBeHidden();
   await student.context().close();
 });
 
