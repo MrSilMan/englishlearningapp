@@ -5,6 +5,7 @@ const valid = {
   APP_URL: "http://localhost:3000",
   DATABASE_URL: "postgresql://user:hunter2@localhost:5432/db",
   REDIS_URL: "redis://localhost:6379",
+  BETTER_AUTH_SECRET: "x".repeat(32),
 };
 
 describe("parseEnv", () => {

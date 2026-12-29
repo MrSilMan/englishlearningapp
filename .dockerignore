@@ -5,6 +5,8 @@ node_modules
 dist
 coverage
 tests
+playwright.config.ts
+vitest.config.ts
 *.log
 .env
 .env.*

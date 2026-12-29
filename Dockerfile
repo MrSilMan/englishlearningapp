@@ -5,12 +5,20 @@ WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 
 FROM base AS deps
-COPY package.json package-lock.json .npmrc ./
+COPY package.json package-lock.json .npmrc prisma.config.ts ./
+COPY prisma/schema.prisma ./prisma/
 RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
 
-FROM base AS build
-COPY --from=deps /app/node_modules ./node_modules
+FROM deps AS source
 COPY . .
+
+# Runs migrations and the seed script, not the app.
+FROM source AS migrate
+ENV NODE_ENV=production
+USER node
+CMD ["npm", "run", "db:migrate"]
+
+FROM source AS build
 # Public values, fixed at build time
 ARG NEXT_PUBLIC_SENTRY_DSN=""
 ARG SENTRY_RELEASE=""

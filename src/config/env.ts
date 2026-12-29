@@ -10,6 +10,10 @@ const envSchema = z.object({
   LOG_LEVEL: optional(z.enum(["error", "warn", "info", "http", "debug"])),
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
   REDIS_URL: z.url({ protocol: /^rediss?$/ }),
+  // Signs login sessions. Generate one with: openssl rand -base64 32
+  BETTER_AUTH_SECRET: z.string().min(32),
+  // Proxies in front of the app that append to X-Forwarded-For. 0 means none is trusted.
+  TRUSTED_PROXY_HOPS: z.preprocess((value) => (value === "" ? undefined : value), z.coerce.number().int().min(0).max(5).default(0)),
   SENTRY_DSN: optional(z.url()),
   SENTRY_ENVIRONMENT: optional(z.string()),
   SENTRY_RELEASE: optional(z.string()),

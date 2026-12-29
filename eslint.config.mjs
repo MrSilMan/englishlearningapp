@@ -16,5 +16,5 @@ export default defineConfig([
     files: ["scripts/**"],
     rules: { "no-console": "off" },
   },
-  globalIgnores([".next/**", "dist/**", "coverage/**", "src/generated/**", "next-env.d.ts"]),
+  globalIgnores([".next/**", "dist/**", "coverage/**", "src/generated/**", "playwright-report/**", "test-results/**", "next-env.d.ts"]),
 ]);

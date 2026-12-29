@@ -1,0 +1,365 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum StudentStatus {
+  PENDING
+  ACTIVE
+  INACTIVE
+  ANONYMISED
+}
+
+enum CefrLevel {
+  A1
+  A2
+  B1
+  B2
+  C1
+  C2
+}
+
+enum PlanInterval {
+  MONTH
+  QUARTER
+  YEAR
+}
+
+enum LinkType {
+  ENROLMENT
+  RENEWAL
+}
+
+enum LinkStatus {
+  PENDING
+  OPENED
+  PAID
+  EXPIRED
+  REVOKED
+}
+
+enum RenewalMode {
+  AUTOMATIC
+  MANUAL
+}
+
+enum SubscriptionStatus {
+  PENDING
+  ACTIVE
+  PAST_DUE
+  CANCELED
+  EXPIRED
+}
+
+enum PaymentProviderId {
+  STRIPE
+  MULTICAIXA_EXPRESS
+}
+
+enum PaymentMethod {
+  CARD
+  PIX
+  MULTICAIXA_EXPRESS
+}
+
+enum PaymentStatus {
+  PENDING
+  PROCESSING
+  SUCCEEDED
+  FAILED
+  EXPIRED
+  REFUNDED
+}
+
+enum ReviewReason {
+  DUPLICATE_PAYMENT
+  GROUP_FULL
+  LINK_INACTIVE
+  AMOUNT_MISMATCH
+  CURRENCY_MISMATCH
+}
+
+
+// Manager login (Better Auth)
+model User {
+  id            String        @id @default(cuid())
+  name          String
+  email         String        @unique
+  emailVerified Boolean       @default(false)
+  image         String?
+  role          String        @default("manager")
+  timeZone      String        @default("Africa/Luanda")
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  sessions      Session[]
+  accounts      Account[]
+  links         PaymentLink[]
+  auditLogs     AuditLog[]
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  expiresAt DateTime
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model Account {
+  id                    String    @id @default(cuid())
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
+}
+
+model Verification {
+  id         String   @id @default(cuid())
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+}
+
+model Student {
+  id               String             @id @default(cuid())
+  name             String
+  phone            String?            @unique // E.164; null once anonymised
+  email            String?
+  country          String             @db.Char(2)
+  locale           String
+  timeZone         String
+  status           StudentStatus      @default(PENDING)
+  stripeCustomerId String?            @unique
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+  memberships      GroupMembership[]
+  subscriptions    Subscription[]
+  links            PaymentLink[]
+  accessTokens     StudentAccessToken[]
+  sessions         StudentSession[]
+
+  @@index([email])
+  @@index([status, country])
+}
+
+// One-time email link, then a short session
+model StudentAccessToken {
+  id        String    @id @default(cuid())
+  tokenHash String    @unique
+  studentId String
+  student   Student   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([studentId])
+}
+
+model StudentSession {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  studentId String
+  student   Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([studentId])
+}
+
+model Group {
+  id                String            @id @default(cuid())
+  name              String
+  description       String?
+  level             CefrLevel
+  schedule          Json // [{ weekday, start, end }] in the group's time zone
+  timeZone          String
+  teacherName       String
+  whatsappInviteUrl String?
+  capacity          Int?
+  archivedAt        DateTime?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+  memberships       GroupMembership[]
+  subscriptions     Subscription[]
+  links             PaymentLink[]
+
+  @@index([archivedAt])
+}
+
+model GroupMembership {
+  id        String    @id @default(cuid())
+  studentId String
+  groupId   String
+  joinedAt  DateTime  @default(now())
+  leftAt    DateTime?
+  student   Student   @relation(fields: [studentId], references: [id])
+  group     Group     @relation(fields: [groupId], references: [id])
+
+  @@index([groupId, leftAt])
+  @@index([studentId, leftAt])
+}
+
+model Plan {
+  id            String         @id @default(cuid())
+  name          String
+  interval      PlanInterval   @default(MONTH)
+  active        Boolean        @default(true)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  prices        PlanPrice[]
+  subscriptions Subscription[]
+  links         PaymentLink[]
+}
+
+model PlanPrice {
+  id        String   @id @default(cuid())
+  planId    String
+  country   String?  @db.Char(2) // null = default price
+  currency  String   @db.Char(3)
+  amount    Int // smallest currency unit
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  plan      Plan     @relation(fields: [planId], references: [id], onDelete: Cascade)
+
+  @@unique([planId, country])
+}
+
+model PaymentLink {
+  id             String        @id @default(cuid())
+  type           LinkType
+  tokenHash      String?       @unique // null until a renewal link is sent
+  status         LinkStatus    @default(PENDING)
+  groupId        String
+  planId         String
+  studentId      String?
+  subscriptionId String?
+  renewalForEnd  DateTime? // period end this renewal follows
+  prefillName    String?
+  prefillPhone   String?
+  prefillCountry String?       @db.Char(2)
+  customAmount   Int?
+  customCurrency String?       @db.Char(3)
+  reviewReason   ReviewReason?
+  openedAt       DateTime?
+  usedAt         DateTime?
+  expiresAt      DateTime
+  createdById    String? // null = created by the system
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  group          Group         @relation(fields: [groupId], references: [id])
+  plan           Plan          @relation(fields: [planId], references: [id])
+  student        Student?      @relation(fields: [studentId], references: [id])
+  subscription   Subscription? @relation(fields: [subscriptionId], references: [id])
+  createdBy      User?         @relation(fields: [createdById], references: [id])
+  payments       Payment[]
+
+  @@unique([subscriptionId, renewalForEnd])
+  @@index([status, expiresAt])
+}
+
+model Subscription {
+  id                     String             @id @default(cuid())
+  studentId              String
+  planId                 String
+  groupId                String
+  amount                 Int
+  currency               String             @db.Char(3)
+  renewalMode            RenewalMode
+  status                 SubscriptionStatus @default(PENDING)
+  billingAnchorDay       Int? // keeps the 31st from drifting to the 28th
+  currentPeriodStart     DateTime?
+  currentPeriodEnd       DateTime?
+  cancelAtPeriodEnd      Boolean            @default(false)
+  canceledAt             DateTime?
+  providerSubscriptionId String?            @unique
+  createdAt              DateTime           @default(now())
+  updatedAt              DateTime           @updatedAt
+  student                Student            @relation(fields: [studentId], references: [id])
+  plan                   Plan               @relation(fields: [planId], references: [id])
+  group                  Group              @relation(fields: [groupId], references: [id])
+  payments               Payment[]
+  links                  PaymentLink[]
+
+  @@index([status, renewalMode, currentPeriodEnd])
+  @@index([studentId])
+  @@index([groupId, status])
+}
+
+model Payment {
+  id                String            @id @default(cuid())
+  subscriptionId    String
+  paymentLinkId     String?
+  amount            Int
+  currency          String            @db.Char(3)
+  provider          PaymentProviderId
+  method            PaymentMethod
+  status            PaymentStatus     @default(PENDING)
+  providerPaymentId String?
+  checkoutSessionId String?           @unique
+  failureCode       String?
+  reviewReason      ReviewReason?
+  reviewedAt        DateTime?
+  expiresAt         DateTime?
+  paidAt            DateTime?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+  subscription      Subscription      @relation(fields: [subscriptionId], references: [id])
+  paymentLink       PaymentLink?      @relation(fields: [paymentLinkId], references: [id])
+
+  @@unique([provider, providerPaymentId])
+  @@index([status, expiresAt])
+  @@index([paidAt, currency])
+  @@index([subscriptionId])
+}
+
+model WebhookEvent {
+  id              String            @id @default(cuid())
+  provider        PaymentProviderId
+  providerEventId String
+  type            String
+  payload         Json
+  receivedAt      DateTime          @default(now())
+  processedAt     DateTime?
+
+  @@unique([provider, providerEventId])
+  @@index([processedAt])
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String? // null = system or student
+  action    String
+  entity    String
+  entityId  String
+  metadata  Json?
+  createdAt DateTime @default(now())
+  actor     User?    @relation(fields: [actorId], references: [id])
+
+  @@index([entity, entityId])
+  @@index([createdAt])
+}

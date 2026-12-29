@@ -1,0 +1,34 @@
+{
+  "home": {
+    "description": "Aulas de inglês em grupo para quem fala português.",
+    "intro": "Aulas de inglês em grupo. Para se inscrever, abra o link pessoal que recebeu pelo WhatsApp."
+  },
+  "notFound": {
+    "title": "Página não encontrada",
+    "text": "Verifique se o link está completo ou peça um novo pelo WhatsApp."
+  },
+  "error": {
+    "title": "Ocorreu um erro",
+    "text": "Não foi possível abrir esta página. Tente novamente.",
+    "retry": "Tentar novamente"
+  },
+  "login": {
+    "title": "Entrar",
+    "subtitle": "Área de gestão da NewFluent",
+    "email": "Email",
+    "password": "Palavra-passe",
+    "submit": "Entrar",
+    "submitting": "A entrar…",
+    "invalid": "Email ou palavra-passe incorretos.",
+    "rateLimited": "Demasiadas tentativas. Tente novamente dentro de {minutes, plural, one {# minuto} other {# minutos}}.",
+    "unavailable": "Não foi possível entrar agora. Tente novamente dentro de momentos."
+  },
+  "manager": {
+    "logout": "Sair",
+    "dashboard": "Painel",
+    "greeting": "Olá, {name}",
+    "activeStudents": "Alunos ativos",
+    "openGroups": "Grupos abertos",
+    "activePlans": "Planos ativos"
+  }
+}

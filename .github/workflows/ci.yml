@@ -47,6 +47,7 @@ jobs:
       APP_URL: http://localhost:3000
       DATABASE_URL: postgresql://newfluent:newfluent_ci@localhost:5432/newfluent
       REDIS_URL: redis://localhost:6379
+      BETTER_AUTH_SECRET: ci-only-secret-ci-only-secret-ci-only
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -59,7 +60,7 @@ jobs:
     timeout-minutes: 20
     strategy:
       matrix:
-        target: [app, worker]
+        target: [app, worker, migrate]
     steps:
       - uses: actions/checkout@v4
       - run: docker build --target ${{ matrix.target }} .

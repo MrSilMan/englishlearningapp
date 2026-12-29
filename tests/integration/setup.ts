@@ -1,4 +1,3 @@
-import { existsSync } from "node:fs";
+import { testEnv } from "../test-database";
 
-// Local runs read .env. CI sets the variables itself.
-if (existsSync(".env")) process.loadEnvFile(".env");
+Object.assign(process.env, testEnv("test", 1));
