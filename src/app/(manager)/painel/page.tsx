@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { getFormatter, getTranslations } from "next-intl/server";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { requireManager } from "@/server/auth/session";
 import { getDb } from "@/server/db/client";
 import { getDashboardCounts } from "@/server/services/dashboard";
@@ -28,11 +28,9 @@ export default async function DashboardPage() {
       <h1 className="text-2xl font-semibold">{t("greeting", { name: manager.name })}</h1>
       <dl className="mt-6 grid gap-4 sm:grid-cols-3">
         {cards.map((card) => (
-          <Card key={card.label}>
-            <CardContent>
-              <dt className="text-sm text-muted-foreground">{card.label}</dt>
-              <dd className="mt-1 text-3xl font-semibold tabular-nums">{format.number(card.value)}</dd>
-            </CardContent>
+          <Card key={card.label} className="gap-1 px-6">
+            <dt className="text-sm text-muted-foreground">{card.label}</dt>
+            <dd className="text-3xl font-semibold tabular-nums">{format.number(card.value)}</dd>
           </Card>
         ))}
       </dl>

@@ -21,6 +21,8 @@ const nextConfig: NextConfig = {
   // Do not generate an AGENTS.md file in the project.
   agentRules: false,
   experimental: { agentUpgrade: false },
+  // In development, Next.js prints the arguments of server actions, which can include personal data.
+  logging: { serverFunctions: false },
   serverExternalPackages: ["winston", "pg", "ioredis", "bullmq"],
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];

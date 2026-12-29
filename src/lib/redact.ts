@@ -9,7 +9,7 @@ const PATTERNS: ReadonlyArray<[RegExp, string]> = [
   [/\b([a-z][a-z0-9+.-]*:\/\/)[^\s/@]*:[^\s/@]*@/gi, `$1${REDACTED}@`],
   // Personal links: /join/<token>, /conta/acesso/<token>
   [/(\/(?:join|conta\/acesso)\/)[^\s/?#"']+/gi, `$1${REDACTED}`],
-  [/([?&](?:token|code|key|signature)=)[^\s&#"']+/gi, `$1${REDACTED}`],
+  [/([?&](?:token|code|key|signature|q)=)[^\s&#"']+/gi, `$1${REDACTED}`],
   [/\bBearer\s+[\w.~+/=-]+/gi, `Bearer ${REDACTED}`],
   [/\b(?:sk|rk|whsec)_[A-Za-z0-9_]+/g, REDACTED],
   [/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, REDACTED],

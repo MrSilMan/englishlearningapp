@@ -45,6 +45,8 @@ export async function seedManager(db: Db, input: SeedManager, options: { resetPa
   });
 }
 
+const daysFromNow = (days: number) => new Date(Date.now() + days * 86_400_000);
+
 /** Sample data for development. Amounts are examples in the smallest currency unit. */
 export async function seedDemoData(db: Db) {
   if ((await db.group.count()) > 0 || (await db.plan.count()) > 0) return "unchanged" as const;
@@ -73,7 +75,7 @@ export async function seedDemoData(db: Db) {
         teacherName: "Professor Exemplo",
       },
     });
-    await tx.plan.create({
+    const plan = await tx.plan.create({
       data: {
         name: "Plano mensal",
         interval: "MONTH",
@@ -86,18 +88,49 @@ export async function seedDemoData(db: Db) {
         },
       },
     });
-    const student = await tx.student.create({
-      data: {
-        name: "Aluna Exemplo",
-        phone: "+244900000001",
-        email: "aluna@example.com",
-        country: "AO",
-        locale: MARKETS.AO.locale,
-        timeZone: MARKETS.AO.timeZone,
-        status: "ACTIVE",
-      },
-    });
-    await tx.groupMembership.create({ data: { studentId: student.id, groupId: group.id } });
+
+    // One student who is up to date and one who is late with this month's payment.
+    const people = [
+      { name: "Aluna Exemplo", phone: "+244900000001", email: "aluna@example.com", dueInDays: 20 },
+      { name: "João Exemplo", phone: "+244900000002", email: "joao@example.com", dueInDays: -10 },
+    ];
+    for (const { dueInDays, ...person } of people) {
+      const { locale, timeZone } = MARKETS.AO;
+      const student = await tx.student.create({
+        data: {
+          ...person,
+          country: "AO",
+          locale,
+          timeZone,
+          status: "ACTIVE",
+          memberships: { create: { groupId: group.id } },
+        },
+      });
+      const money = { amount: 20_000_00, currency: "AOA" };
+      const paidAt = daysFromNow(dueInDays - 30);
+      await tx.subscription.create({
+        data: {
+          ...money,
+          studentId: student.id,
+          planId: plan.id,
+          groupId: group.id,
+          renewalMode: "MANUAL",
+          status: dueInDays < 0 ? "PAST_DUE" : "ACTIVE",
+          currentPeriodStart: paidAt,
+          currentPeriodEnd: daysFromNow(dueInDays),
+          payments: {
+            create: [paidAt, daysFromNow(dueInDays - 60)].map((date) => ({
+              ...money,
+              provider: "MULTICAIXA_EXPRESS",
+              method: "MULTICAIXA_EXPRESS",
+              status: "SUCCEEDED",
+              createdAt: date,
+              paidAt: date,
+            })),
+          },
+        },
+      });
+    }
   });
   return "created" as const;
 }

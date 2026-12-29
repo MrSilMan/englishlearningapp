@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { logoutAction } from "@/app/entrar/actions";
 import { Button } from "@/components/ui/button";
 import { requireManager } from "@/server/auth/session";
+import { MainNav } from "./main-nav";
 
 export default async function ManagerLayout({ children }: { children: ReactNode }) {
   await requireManager();
@@ -11,19 +12,28 @@ export default async function ManagerLayout({ children }: { children: ReactNode 
 
   return (
     <div className="min-h-dvh bg-muted">
+      <a
+        href="#conteudo"
+        className="sr-only focus:not-sr-only focus:absolute focus:z-10 focus:m-2 focus:rounded-md focus:bg-background focus:px-4 focus:py-2"
+      >
+        {t("skip")}
+      </a>
       <header className="border-b bg-background">
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4">
-          <Link href="/painel" className="font-semibold">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 px-4">
+          <Link href="/painel" className="py-3 font-semibold">
             NewFluent
           </Link>
-          <form action={logoutAction}>
+          <MainNav className="order-last w-full sm:order-none sm:w-auto" />
+          <form action={logoutAction} className="ml-auto">
             <Button type="submit" variant="ghost">
               {t("logout")}
             </Button>
           </form>
         </div>
       </header>
-      <main className="mx-auto max-w-6xl px-4 py-8">{children}</main>
+      <main id="conteudo" tabIndex={-1} className="mx-auto max-w-6xl px-4 py-8 outline-none">
+        {children}
+      </main>
     </div>
   );
 }

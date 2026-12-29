@@ -5,6 +5,8 @@
 export const LOCALES = ["pt-PT", "pt-BR"] as const;
 export type Locale = (typeof LOCALES)[number];
 export const DEFAULT_LOCALE: Locale = "pt-PT";
+/** Currency of a plan's default price, used by every country without its own price. */
+export const DEFAULT_CURRENCY = "EUR";
 
 export type Market = {
   callingCode: string;
@@ -26,6 +28,9 @@ export const MARKETS = {
 
 export type CountryCode = keyof typeof MARKETS;
 export const COUNTRY_CODES = Object.keys(MARKETS) as CountryCode[];
+
+/** Time zones offered for groups, one per market. */
+export const TIME_ZONES = COUNTRY_CODES.map((country) => MARKETS[country].timeZone);
 
 export function isCountryCode(value: unknown): value is CountryCode {
   return typeof value === "string" && Object.hasOwn(MARKETS, value);

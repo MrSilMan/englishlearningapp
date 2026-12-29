@@ -1,0 +1,38 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useTranslations } from "next-intl";
+import { cn } from "@/lib/utils";
+
+const LINKS = [
+  { href: "/painel", key: "dashboard" },
+  { href: "/alunos", key: "students" },
+  { href: "/grupos", key: "groups" },
+  { href: "/planos", key: "plans" },
+] as const;
+
+export function MainNav({ className }: { className?: string }) {
+  const t = useTranslations("manager");
+  const pathname = usePathname();
+  return (
+    <nav aria-label={t("menu")} className={cn("flex gap-1 overflow-x-auto", className)}>
+      {LINKS.map(({ href, key }) => {
+        const isCurrent = pathname === href || pathname.startsWith(`${href}/`);
+        return (
+          <Link
+            key={href}
+            href={href}
+            aria-current={isCurrent ? "page" : undefined}
+            className={cn(
+              "border-b-2 border-transparent px-3 py-3 text-sm font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+              isCurrent && "border-primary text-foreground",
+            )}
+          >
+            {t(key)}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}

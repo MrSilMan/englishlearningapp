@@ -1,5 +1,6 @@
 "use server";
 
+import * as Sentry from "@sentry/nextjs";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -42,6 +43,7 @@ export async function loginAction(_previous: LoginState, formData: FormData): Pr
           : { email, error: { key: "invalid" } };
       } catch (error) {
         logger.error("Manager login unavailable", { error });
+        Sentry.captureException(error);
         return { email, error: { key: "unavailable" } };
       }
     },
