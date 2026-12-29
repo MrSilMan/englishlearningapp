@@ -18,6 +18,8 @@ import {
   localeForCountry,
   type CountryCode,
 } from "@/config/markets";
+import type { PaymentMethod } from "@/generated/prisma/enums";
+import { MethodChoice, type MethodOption } from "./method-choice";
 import type { JoinFormState } from "./actions";
 
 type CountryOption = {
@@ -25,8 +27,8 @@ type CountryOption = {
   label: string;
   /** Null when this link cannot be paid from that country. */
   price: string | null;
-  /** Explains automatic charges. Null when the student pays each time. */
-  renewal: string | null;
+  /** Empty when nobody can pay online from there. */
+  methods: MethodOption[];
   /** The lessons on that country's clock. */
   schedule: string;
   clock: string;
@@ -39,7 +41,7 @@ type JoinFormProps = {
   countries: CountryOption[];
   /** Used until the student chooses a country. */
   groupClock: { schedule: string; clock: string };
-  defaults: { name: string; phone: string; email: string; country: CountryCode | null };
+  defaults: { name: string; phone: string; email: string; country: CountryCode | null; method: PaymentMethod | null };
   validUntil: string;
 };
 
@@ -50,9 +52,12 @@ export function JoinForm({ action, group, planName, countries, groupClock, defau
   const { state, pending, form, dispatch, onSubmit } = useFormAction<JoinFormState>(action, {});
   const [country, setCountry] = useState(defaults.country);
   const [hasChosenCountry, setHasChosenCountry] = useState(false);
+  const [chosenMethod, setChosenMethod] = useState(defaults.method);
   const errors = state.fields ?? {};
   const selected = countries.find(({ code }) => code === country);
   const { schedule, clock } = selected ?? groupClock;
+  const methods = selected?.methods ?? [];
+  const method = methods.find((option) => option.method === chosenMethod) ?? methods[0];
 
   function changeCountry(next: CountryCode | null) {
     setCountry(next);
@@ -97,7 +102,7 @@ export function JoinForm({ action, group, planName, countries, groupClock, defau
             <p aria-live="polite" className={selected?.price ? "text-xl font-semibold" : "mt-1"}>
               {selected ? (selected.price ?? t("priceUnavailable")) : t("priceNoCountry")}
             </p>
-            {selected?.renewal && <p className="mt-1 text-sm text-muted-foreground">{selected.renewal}</p>}
+            {methods.length === 1 && <p className="mt-1 text-sm text-muted-foreground">{method?.note}</p>}
           </div>
         </CardContent>
       </Card>
@@ -159,8 +164,14 @@ export function JoinForm({ action, group, planName, countries, groupClock, defau
             />
           )}
         </Field>
+        {method && <MethodChoice options={methods} value={method.method} onChange={setChosenMethod} />}
+        {method?.needsPhone && (
+          <Field name="payerPhone" label={t("payerPhone")} help={t("payerPhoneHelp")} error={errors.payerPhone}>
+            {(control) => <Input {...control} type="tel" inputMode="tel" autoComplete="off" className="h-11 bg-background" />}
+          </Field>
+        )}
         <Button type="submit" size="lg" className="h-12 text-base" disabled={pending}>
-          {pending ? t("submitting") : t(selected?.renewal ? "submitAndPay" : "submit")}
+          {pending ? t("submitting") : t(method ? "submitAndPay" : "submit")}
         </Button>
         <p className="text-sm text-muted-foreground">
           {t("privacy")} {t("validUntil", { date: validUntil })}

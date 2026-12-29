@@ -14,10 +14,11 @@ type PaymentsToReviewProps = {
 /** Money that arrived without giving a place in a group, or with a different amount. */
 export async function PaymentsToReview({ payments, timeZone }: PaymentsToReviewProps) {
   if (payments.length === 0) return null;
-  const [t, tReview, tStatus, format, locale] = await Promise.all([
+  const [t, tReview, tStatus, tMethod, format, locale] = await Promise.all([
     getTranslations("manager"),
     getTranslations("review"),
     getTranslations("status"),
+    getTranslations("labels.method"),
     getFormatter(),
     getLocale(),
   ]);
@@ -30,7 +31,7 @@ export async function PaymentsToReview({ payments, timeZone }: PaymentsToReviewP
       </CardHeader>
       <CardContent>
         <ul className="divide-y">
-          {payments.map(({ id, student, groupName, amount, currency, paidAt, reviewReason, status }) => (
+          {payments.map(({ id, student, groupName, amount, currency, method, paidAt, reviewReason, status }) => (
             <li key={id} className="flex flex-wrap items-center justify-between gap-3 py-4 first:pt-0 last:pb-0">
               <div className="min-w-0">
                 <p className="break-words">
@@ -40,7 +41,7 @@ export async function PaymentsToReview({ payments, timeZone }: PaymentsToReviewP
                   · {groupName}
                 </p>
                 <p className="text-sm">
-                  {formatMoney(amount, currency, locale)}
+                  {formatMoney(amount, currency, locale)} · {tMethod(method)}
                   {paidAt && ` · ${format.dateTime(paidAt, { dateStyle: "medium", timeZone })}`}
                   {status === "REFUNDED" && ` · ${tStatus("payment.REFUNDED")}`}
                 </p>

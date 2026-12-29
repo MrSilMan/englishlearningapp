@@ -6,6 +6,10 @@ const optional = <T extends z.ZodType>(schema: T) =>
 
 const LOCAL_HOSTS = ["localhost", "127.0.0.1"];
 
+/** A switch such as `PIX_ENABLED=true`. An empty value means the default. */
+const flag = (byDefault: boolean) =>
+  z.preprocess((value) => (value === "" ? undefined : value), z.stringbool().default(byDefault));
+
 const envSchema = z
   .object({
     NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
@@ -25,7 +29,14 @@ const envSchema = z
     STRIPE_WEBHOOK_SECRET: optional(z.string().startsWith("whsec_")),
     // Only for tests: a fake Stripe on this computer.
     STRIPE_API_URL: optional(z.url({ protocol: /^http$/ })),
-    CARD_PAYMENTS_ENABLED: z.preprocess((value) => (value === "" ? undefined : value), z.stringbool().default(true)),
+    CARD_PAYMENTS_ENABLED: flag(true),
+    // Brazil only. Pix Automático renews by itself; without it, students pay each period.
+    PIX_ENABLED: flag(false),
+    PIX_AUTOMATIC_ENABLED: flag(false),
+    // Brazilian tax on payments to a Stripe account outside Brazil. "none" is for an account in Brazil.
+    PIX_IOF_PAID_BY: z.preprocess((value) => (value === "" ? undefined : value), z.enum(["student", "business", "none"]).default("student")),
+    // The real gateway is added here once its official documentation is available.
+    MULTICAIXA_PROVIDER: optional(z.enum(["mock"])),
   })
   .superRefine((env, context) => {
     const problem = (name: keyof typeof env, message: string) =>
@@ -33,6 +44,11 @@ const envSchema = z
 
     if (env.STRIPE_SECRET_KEY && !env.STRIPE_WEBHOOK_SECRET) problem("STRIPE_WEBHOOK_SECRET", "is needed with STRIPE_SECRET_KEY");
     if (env.STRIPE_WEBHOOK_SECRET && !env.STRIPE_SECRET_KEY) problem("STRIPE_SECRET_KEY", "is needed with STRIPE_WEBHOOK_SECRET");
+    // The mock confirms payments nobody made, so it never runs next to real money.
+    if (env.MULTICAIXA_PROVIDER === "mock" && (env.NODE_ENV === "production" || env.STRIPE_SECRET_KEY?.includes("_live_"))) {
+      problem("MULTICAIXA_PROVIDER", "the mock cannot be used in production or with a live Stripe key");
+    }
+    if (env.PIX_AUTOMATIC_ENABLED && !env.PIX_ENABLED) problem("PIX_AUTOMATIC_ENABLED", "needs PIX_ENABLED=true");
     if (env.STRIPE_API_URL) {
       // A real key must never be sent anywhere except Stripe.
       if (!LOCAL_HOSTS.includes(new URL(env.STRIPE_API_URL).hostname)) problem("STRIPE_API_URL", "must be on this computer");

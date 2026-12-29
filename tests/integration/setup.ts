@@ -1,3 +1,3 @@
-import { testEnv } from "../test-database";
+import { integrationEnv } from "../test-database";
 
-Object.assign(process.env, testEnv("test", 1));
+Object.assign(process.env, integrationEnv(Number(process.env.VITEST_POOL_ID)), { MULTICAIXA_PROVIDER: "mock" });

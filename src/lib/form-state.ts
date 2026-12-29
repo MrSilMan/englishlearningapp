@@ -6,6 +6,7 @@ export const FIELD_ERRORS = [
   "email",
   "phone",
   "phoneTaken",
+  "angolanPhone",
   "capacity",
   "whatsappUrl",
   "time",
@@ -37,6 +38,7 @@ export type ActionError =
   | "linkPaid"
   | "rateLimited"
   | "priceUnavailable"
+  | "methodUnavailable"
   | "planPriceMissing"
   | "groupUnavailable"
   | "groupFull"

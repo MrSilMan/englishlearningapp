@@ -1,13 +1,19 @@
 import { defineConfig, devices } from "@playwright/test";
-import { FAKE_STRIPE_PORTS, testEnv } from "./tests/test-database";
+import { E2E_REDIS_INDEX, fakeStripePort, testEnv } from "./tests/test-database";
 
 const port = 3106;
 const baseURL = `http://localhost:${port}`;
+// The production build refuses the Multicaixa mock, so its tests use a development server.
+const devPort = 3108;
+const devURL = `http://localhost:${devPort}`;
+const DEV_ONLY = "multicaixa.spec.ts";
 
 export default defineConfig({
   testDir: "tests/e2e",
   fullyParallel: true,
   globalSetup: "./tests/e2e/global-setup.ts",
+  // The longest test has 160 steps and shares the computer with the others. Each step still has 5 seconds.
+  timeout: 60_000,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? "github" : "list",
@@ -20,23 +26,44 @@ export default defineConfig({
   },
   projects: [
     { name: "setup", testMatch: "auth.setup.ts" },
-    { name: "desktop", dependencies: ["setup"], use: { viewport: { width: 1280, height: 800 } } },
-    { name: "phone", dependencies: ["setup"], use: { ...devices["Pixel 7"] } },
+    { name: "desktop", testIgnore: DEV_ONLY, dependencies: ["setup"], use: { viewport: { width: 1280, height: 800 } } },
+    { name: "phone", testIgnore: DEV_ONLY, dependencies: ["setup"], use: { ...devices["Pixel 7"] } },
+    {
+      name: "development",
+      testMatch: DEV_ONLY,
+      dependencies: ["setup"],
+      // Pages are compiled when they are first opened.
+      timeout: 90_000,
+      expect: { timeout: 30_000 },
+      use: { ...devices["Pixel 7"], baseURL: devURL },
+    },
   ],
   webServer: [
     {
       command: "node node_modules/tsx/dist/cli.mjs tests/fake-stripe/server.ts",
-      port: FAKE_STRIPE_PORTS[2],
-      env: { APP_URL: baseURL, FAKE_STRIPE_PORT: String(FAKE_STRIPE_PORTS[2]) },
+      port: fakeStripePort(E2E_REDIS_INDEX),
+      env: { APP_URL: baseURL, FAKE_STRIPE_PORT: String(fakeStripePort(E2E_REDIS_INDEX)) },
       reuseExistingServer: false,
     },
     {
       // Tests the same output that production runs. Build first with `npm run build`.
       command: "node scripts/start-standalone.mjs",
       url: `${baseURL}/entrar`,
-      env: { ...testEnv("e2e", 2), APP_URL: baseURL, PORT: String(port), HOSTNAME: "127.0.0.1" },
+      env: { ...testEnv("e2e", E2E_REDIS_INDEX), APP_URL: baseURL, PORT: String(port), HOSTNAME: "127.0.0.1" },
       reuseExistingServer: false,
       timeout: 30_000,
+    },
+    {
+      command: `node node_modules/next/dist/bin/next dev -p ${devPort}`,
+      url: `${devURL}/entrar`,
+      env: {
+        ...testEnv("e2e", E2E_REDIS_INDEX),
+        APP_URL: devURL,
+        MULTICAIXA_PROVIDER: "mock",
+        NEXT_DIST_DIR: ".next/e2e",
+      },
+      reuseExistingServer: false,
+      timeout: 90_000,
     },
   ],
 });

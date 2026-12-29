@@ -22,7 +22,7 @@ function isFieldError(message: string): message is FieldError {
 }
 
 /** Keeps the first problem of each field. */
-export function toFormState(error: z.ZodError): FormState {
+export function toFormState(error: Pick<z.ZodError, "issues">): FormState {
   const fields: Record<string, FieldError> = {};
   for (const issue of error.issues) {
     const name = issue.path.join(".");

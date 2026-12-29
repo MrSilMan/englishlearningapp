@@ -12,7 +12,10 @@ type Session = {
   /** Exactly what the app sent, for example "line_items[0][price_data][currency]". */
   params: Params;
   subscription: string | null;
+  /** Only for a single payment, such as Pix. */
+  intent: Intent | null;
 };
+type Intent = { id: string; status: "processing" | "succeeded" | "requires_payment_method"; amount: number; paidAt: number };
 type Subscription = {
   id: string;
   status: string;
@@ -26,6 +29,7 @@ type Subscription = {
   cancel_at_period_end: boolean;
   ended_at: number | null;
   reason: string | null;
+  latestInvoice: string;
 };
 export type FakeEvent = { id: string; type: string; body: string; signature: string };
 
@@ -58,7 +62,7 @@ export class FakeStripe {
   /** The next request to an address that starts with this text fails, as if Stripe were down. */
   failNext: string | null = null;
   readonly requests: string[] = [];
-  private readonly invoices = new Map<string, { intent: string }>();
+  private readonly invoices = new Map<string, { intent: string; status: Intent["status"]; body: object }>();
   private readonly answers = new Map<string, { body: string; session: Session }>();
   private readonly server = createServer((request, response) => void this.handle(request, response));
 
@@ -80,6 +84,10 @@ export class FakeStripe {
   pay(sessionId: string, { paidAt = new Date(), amount }: { paidAt?: Date; amount?: number } = {}): FakeEvent[] {
     const session = this.get(this.sessions, sessionId);
     if (session.status !== "open") throw new Error(`Checkout is ${session.status}`);
+    if (session.params.mode === "payment") {
+      const completed = this.useCode(sessionId, { paidAt, amount });
+      return [completed, this.settle(sessionId, true)];
+    }
     const { params } = session;
     const line = (name: string) => params[`line_items[0][price_data]${name}`] ?? "";
     const months = Number(line("[recurring][interval_count]")) * (line("[recurring][interval]") === "year" ? 12 : 1);
@@ -96,14 +104,34 @@ export class FakeStripe {
       cancel_at_period_end: false,
       ended_at: null,
       reason: null,
+      latestInvoice: newId("in"),
     };
     this.subscriptions.set(subscription.id, subscription);
     session.status = "complete";
     session.subscription = subscription.id;
     return [
       this.event("checkout.session.completed", this.describeSession(session)),
-      this.invoice(subscription, "invoice.paid", "subscription_create", newId("in")),
+      this.invoice(subscription, "invoice.paid", "subscription_create", subscription.latestInvoice),
     ];
+  }
+
+  /** The student leaves the page with a Pix code. The bank has not confirmed anything yet. */
+  useCode(sessionId: string, { paidAt = new Date(), amount }: { paidAt?: Date; amount?: number } = {}): FakeEvent {
+    const session = this.get(this.sessions, sessionId);
+    if (session.status !== "open") throw new Error(`Checkout is ${session.status}`);
+    const price = Number(session.params["line_items[0][price_data][unit_amount]"]);
+    session.status = "complete";
+    session.intent = { id: newId("pi"), status: "processing", amount: amount ?? price, paidAt: seconds(paidAt) };
+    return this.event("checkout.session.completed", this.describeSession(session));
+  }
+
+  /** The bank confirms the Pix, or its code expires. */
+  settle(sessionId: string, paid: boolean): FakeEvent {
+    const session = this.get(this.sessions, sessionId);
+    if (!session.intent) throw new Error("Nobody has used the Pix code");
+    session.intent.status = paid ? "succeeded" : "requires_payment_method";
+    const type = paid ? "checkout.session.async_payment_succeeded" : "checkout.session.async_payment_failed";
+    return this.event(type, this.describeSession(session));
   }
 
   expire(sessionId: string): FakeEvent[] {
@@ -114,17 +142,24 @@ export class FakeStripe {
   }
 
   /** The next period is charged. The same `invoiceId` means a new attempt at the same charge. */
-  renew(id: string, { paid = true, invoiceId = newId("in"), amount }: { paid?: boolean; invoiceId?: string; amount?: number } = {}) {
+  renew(
+    id: string,
+    { paid = true, invoiceId = newId("in"), amount, processing = false }: { paid?: boolean; invoiceId?: string; amount?: number; processing?: boolean } = {},
+  ) {
     const subscription = this.get(this.subscriptions, id);
+    subscription.latestInvoice = invoiceId;
     const start = subscription.periodEnd;
     const period = { ...subscription, periodStart: start, periodEnd: addMonths(start, subscription.months) };
     if (amount !== undefined) period.amount = amount;
     subscription.status = paid ? "active" : "past_due";
     if (paid) Object.assign(subscription, { periodStart: period.periodStart, periodEnd: period.periodEnd });
     const type = paid ? "invoice.paid" : "invoice.payment_failed";
+    const invoice = this.invoice(period, type, "subscription_cycle", invoiceId);
+    // Pix Automático: the charge was sent to the bank, which can take days to answer.
+    if (processing) this.get(this.invoices, invoiceId).status = "processing";
     return {
       invoiceId,
-      invoice: this.invoice(period, type, "subscription_cycle", invoiceId),
+      invoice,
       updated: this.subscriptionEvent(subscription, "customer.subscription.updated"),
     };
   }
@@ -135,8 +170,9 @@ export class FakeStripe {
     return this.subscriptionEvent(subscription, ended ? "customer.subscription.deleted" : "customer.subscription.updated");
   }
 
-  refund(invoiceId: string, refunded = true): FakeEvent {
-    const { intent } = this.get(this.invoices, invoiceId);
+  /** `id` is the invoice of a subscription, or the payment intent of a single payment. */
+  refund(id: string, refunded = true): FakeEvent {
+    const intent = this.invoices.get(id)?.intent ?? id;
     return this.event("charge.refunded", {
       id: newId("ch"),
       object: "charge",
@@ -155,8 +191,11 @@ export class FakeStripe {
 
   // --- The shapes Stripe sends, with the personal details it includes.
 
-  private describeSession({ id, status, params, subscription }: Session) {
+  private describeSession({ id, status, params, subscription, intent }: Session, expand = false) {
     const { origin } = this;
+    const saved = subscription && this.subscriptions.get(subscription);
+    const invoice = saved ? saved.latestInvoice : null;
+    const isPaid = intent ? intent.status === "succeeded" : status === "complete";
     return {
       id,
       object: "checkout.session",
@@ -165,7 +204,12 @@ export class FakeStripe {
       client_reference_id: params.client_reference_id ?? null,
       customer_email: params.customer_email ?? null,
       customer_details: { email: params.customer_email, name: "Private Person", phone: "+244923000000" },
-      payment_status: status === "complete" ? "paid" : "unpaid",
+      payment_status: isPaid ? "paid" : "unpaid",
+      payment_intent: expand && intent ? { ...intent, latest_charge: { id: "ch_1", created: intent.paidAt } } : (intent?.id ?? null),
+      invoice: expand && invoice ? this.get(this.invoices, invoice).body : invoice,
+      amount_subtotal: intent?.amount ?? Number(params["line_items[0][price_data][unit_amount]"]),
+      currency: params["line_items[0][price_data][currency]"],
+      customer: saved ? saved.customer : null,
       subscription,
       success_url: params.success_url,
       cancel_url: params.cancel_url,
@@ -174,11 +218,11 @@ export class FakeStripe {
   }
 
   private invoice(subscription: Subscription, type: string, billingReason: string, id: string): FakeEvent {
-    this.invoices.set(id, this.invoices.get(id) ?? { intent: newId("pi") });
     const isPaid = type === "invoice.paid";
-    return this.event(type, {
+    const body = {
       id,
       object: "invoice",
+      status: isPaid ? "paid" : "open",
       amount_due: subscription.amount,
       amount_paid: isPaid ? subscription.amount : 0,
       currency: subscription.currency,
@@ -195,7 +239,10 @@ export class FakeStripe {
         data: [{ id: newId("il"), period: { start: subscription.periodStart, end: subscription.periodEnd } }],
       },
       status_transitions: { paid_at: isPaid ? subscription.periodStart : null },
-    });
+    };
+    const status = isPaid ? "succeeded" : "requires_payment_method";
+    this.invoices.set(id, { intent: this.invoices.get(id)?.intent ?? newId("pi"), status, body });
+    return this.event(type, body);
   }
 
   private subscriptionEvent(subscription: Subscription, type: string): FakeEvent {
@@ -254,14 +301,14 @@ export class FakeStripe {
       const params = Object.fromEntries(new URLSearchParams(body));
       const lifetime = Number(params.expires_at) - seconds();
       if (lifetime < 30 * 60 || lifetime > 24 * 60 * 60) throw new ApiError(400, "invalid_request_error", "expires_at_invalid");
-      const session: Session = { id: newId("cs_test"), status: "open", params, subscription: null };
+      const session: Session = { id: newId("cs_test"), status: "open", params, subscription: null, intent: null };
       this.sessions.set(session.id, session);
       this.answers.set(idempotencyKey, { body, session });
       return this.describeSession(session);
     }
     if (resource === "checkout/sessions" && id) {
       if (action === "expire") await this.deliver(this.expire(id));
-      return this.describeSession(this.get(this.sessions, id));
+      return this.describeSession(this.get(this.sessions, id), url.searchParams.has("expand[0]"));
     }
     if (resource === "subscriptions" && id) {
       const subscription = this.get(this.subscriptions, id);
@@ -272,18 +319,26 @@ export class FakeStripe {
       return describeSubscription(subscription);
     }
     if (resource === "invoice_payments") {
-      const intent = url.searchParams.get("payment[payment_intent]");
-      const data = [...this.invoices].filter(([, invoice]) => invoice.intent === intent).map(([invoice]) => ({ invoice }));
+      const byIntent = url.searchParams.get("payment[payment_intent]");
+      const byInvoice = url.searchParams.get("invoice");
+      const data = [...this.invoices]
+        .filter(([id, { intent }]) => (byInvoice ? id === byInvoice : intent === byIntent))
+        .map(([invoice, { intent, status }]) => ({
+          invoice,
+          payment: { type: "payment_intent", payment_intent: url.searchParams.has("expand[0]") ? { id: intent, status } : intent },
+        }));
       return { object: "list", data, has_more: false, url: "/v1/invoice_payments" };
     }
     throw new ApiError(404, "invalid_request_error", "url_invalid");
   }
 
-  /** Stands in for the page where the student types the card. */
+  /** Stands in for the page where the student types the card or sees the Pix code. */
   private async payPage(id: string, request: IncomingMessage, response: ServerResponse) {
     const { params } = this.get(this.sessions, id);
+    const method = params["allowed_payment_method_types[0]"];
     if (request.method === "POST") {
-      await this.deliver(this.pay(id));
+      const letsExpire = new URL(request.url ?? "/", this.origin).searchParams.has("expirar");
+      await this.deliver(letsExpire ? [this.useCode(id), this.settle(id, false)] : this.pay(id));
       response.writeHead(303, { Location: (params.success_url ?? "").replace("{CHECKOUT_SESSION_ID}", id) }).end();
       return;
     }
@@ -292,11 +347,12 @@ export class FakeStripe {
 <html lang="pt"><meta name="viewport" content="width=device-width"><title>Stripe de teste</title>
 <h1>Stripe de teste</h1><p>${line("[product_data][name]")}</p>
 <p>${Number(line("[unit_amount]")) / 100} ${line("[currency]").toUpperCase()}</p><p>${params.customer_email}</p>
-<form method="post"><button>Pagar</button></form><a href="${params.cancel_url}">Voltar</a></html>`);
+<p>Método: ${method}</p><form method="post"><button>Pagar</button></form>
+${method === "pix" ? `<form method="post" action="?expirar"><button>Deixar o código expirar</button></form>` : ""}<a href="${params.cancel_url}">Voltar</a></html>`);
   }
 }
 
-function describeSubscription({ id, status, customer, metadata, cancel_at_period_end, ended_at, reason }: Subscription) {
+function describeSubscription({ id, status, customer, metadata, cancel_at_period_end, ended_at, reason, latestInvoice }: Subscription) {
   return {
     id,
     object: "subscription",
@@ -307,6 +363,7 @@ function describeSubscription({ id, status, customer, metadata, cancel_at_period
     cancel_at_period_end,
     ended_at,
     cancellation_details: { reason },
+    latest_invoice: latestInvoice,
   };
 }
 

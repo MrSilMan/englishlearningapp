@@ -33,6 +33,18 @@ export function addDays(date: string, days: number): string {
   return new Date(Date.parse(`${date}T00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 }
 
+/**
+ * Adds months to a moment and keeps the clock time in `timeZone`. The answer falls on `day`,
+ * or on the last day of a month that is shorter.
+ */
+export function addMonths(instant: Date, months: number, day: number, timeZone: string): Date {
+  const local = new Date(instant.getTime() + offsetAt(instant.getTime(), timeZone));
+  const [year, month] = [local.getUTCFullYear(), local.getUTCMonth() + months];
+  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  const date = new Date(Date.UTC(year, month, Math.min(day, lastDay))).toISOString().slice(0, 10);
+  return zonedTime(date, local.toISOString().slice(11, 23), timeZone);
+}
+
 /** Last millisecond of a date in `timeZone`. */
 export function endOfDay(date: string, timeZone: string): Date {
   return new Date(zonedTime(addDays(date, 1), "00:00", timeZone).getTime() - 1);

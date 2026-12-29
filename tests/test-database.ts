@@ -3,8 +3,12 @@ import { existsSync } from "node:fs";
 import { Client } from "pg";
 import { FAKE_STRIPE_KEY, FAKE_WEBHOOK_SECRET } from "./fake-stripe/fake-stripe";
 
-/** Where each suite runs its fake Stripe. */
-export const FAKE_STRIPE_PORTS: Record<number, number> = { 1: 12121, 2: 12122 };
+/** Each suite has its own Redis index, and its fake Stripe runs on a port chosen by the same number. */
+export const fakeStripePort = (redisIndex: number) => 12120 + redisIndex;
+export const E2E_REDIS_INDEX = 2;
+
+/** Integration tests run in several workers at once, so each one has its own database and Redis index. */
+export const integrationEnv = (worker: number) => testEnv(`test_${worker}`, 10 + worker);
 
 /** Tests never touch the development data: each suite has its own database and Redis index. */
 export function testEnv(suffix: string, redisIndex: number): Record<string, string> {
@@ -25,16 +29,20 @@ export function testEnv(suffix: string, redisIndex: number): Record<string, stri
     // Always the fake Stripe, even when .env has real keys.
     STRIPE_SECRET_KEY: FAKE_STRIPE_KEY,
     STRIPE_WEBHOOK_SECRET: FAKE_WEBHOOK_SECRET,
-    STRIPE_API_URL: `http://127.0.0.1:${FAKE_STRIPE_PORTS[redisIndex]}`,
+    STRIPE_API_URL: `http://127.0.0.1:${fakeStripePort(redisIndex)}`,
     CARD_PAYMENTS_ENABLED: "true",
+    PIX_ENABLED: "true",
+    PIX_AUTOMATIC_ENABLED: "false",
+    PIX_IOF_PAID_BY: "student",
+    // The browser tests run the production build, which refuses the mock.
+    MULTICAIXA_PROVIDER: "",
   };
 }
 
-/** Recreates the database and applies every migration, so migrations are tested too. */
-export async function recreateDatabase(url: string): Promise<void> {
-  const target = new URL(url);
-  const name = target.pathname.slice(1);
-  if (!/^newfluent_(test|e2e)$/.test(name)) throw new Error(`Refusing to recreate database "${name}".`);
+/** Drops and creates a test database, empty or as a copy of another one. */
+async function replaceDatabase(url: string, template?: string): Promise<void> {
+  const name = new URL(url).pathname.slice(1);
+  if (!/^newfluent_(test|test_\d|e2e)$/.test(name)) throw new Error(`Refusing to recreate database "${name}".`);
 
   const adminUrl = new URL(url);
   adminUrl.pathname = "/postgres";
@@ -42,14 +50,27 @@ export async function recreateDatabase(url: string): Promise<void> {
   await admin.connect();
   try {
     await admin.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
-    await admin.query(`CREATE DATABASE "${name}"`);
+    await admin.query(`CREATE DATABASE "${name}"${template ? ` TEMPLATE "${template}"` : ""}`);
   } finally {
     await admin.end();
   }
+}
 
+/** Recreates the database and applies every migration, so migrations are tested too. */
+export async function recreateDatabase(url: string): Promise<void> {
+  await replaceDatabase(url);
   const result = spawnSync(process.execPath, ["node_modules/prisma/build/index.js", "migrate", "deploy"], {
     env: { ...process.env, DATABASE_URL: url },
     encoding: "utf8",
   });
   if (result.status !== 0) throw new Error(`Migrations failed:\n${result.stdout}\n${result.stderr}`);
+}
+
+/** Applies the migrations once, and gives each worker a copy. */
+export async function createIntegrationDatabases(workers: number): Promise<void> {
+  const template = testEnv("test", 1).DATABASE_URL!;
+  await recreateDatabase(template);
+  for (let worker = 1; worker <= workers; worker++) {
+    await replaceDatabase(integrationEnv(worker).DATABASE_URL!, new URL(template).pathname.slice(1));
+  }
 }

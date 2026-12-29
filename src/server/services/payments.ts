@@ -5,6 +5,7 @@ import { lockGroups, lockLink, lockStudents } from "@/server/db/locks";
 import { logger } from "@/server/logging/logger";
 import type { PaymentNotice } from "@/server/payments/provider";
 import { recordAudit } from "./audit";
+import { firstPeriod } from "./periods";
 
 type Notice<Kind extends PaymentNotice["kind"]> = Extract<PaymentNotice, { kind: Kind }>;
 
@@ -29,12 +30,20 @@ export async function applyNotice(tx: DbOrTx, provider: PaymentProviderId, notic
     case "subscriptionChanged":
       return applySubscriptionChange(tx, notice);
     case "checkoutCompleted":
-    case "checkoutExpired":
       await tx.payment.updateMany({
         where: { id: notice.paymentId, provider, status: "PENDING" },
-        data: { status: notice.kind === "checkoutExpired" ? "EXPIRED" : "PROCESSING" },
+        data: { status: "PROCESSING" },
       });
       return {};
+    case "checkoutClosed": {
+      const { paymentId, status, failureCode } = notice;
+      const { count } = await tx.payment.updateMany({
+        where: { id: paymentId, provider, status: { in: ["PENDING", "PROCESSING"] } },
+        data: { status, failureCode },
+      });
+      if (count > 0) logger.info("Payment not completed", { paymentId, status, failureCode });
+      return {};
+    }
     case "refunded":
       await tx.payment.updateMany({
         where: { provider, providerPaymentId: { in: notice.providerPaymentIds }, status: "SUCCEEDED" },
@@ -48,7 +57,7 @@ const isSettled = (payment: { status: string }) => payment.status === "SUCCEEDED
 
 async function applyPaid(tx: DbOrTx, provider: PaymentProviderId, notice: Notice<"paid">): Promise<FollowUp> {
   const found = await tx.payment.findFirst({
-    where: { id: notice.paymentId, provider, subscriptionId: notice.subscriptionId },
+    where: { id: notice.paymentId, provider },
     select: { paymentLinkId: true, subscription: { select: { studentId: true, groupId: true } } },
   });
   if (!found) {
@@ -64,7 +73,7 @@ async function applyPaid(tx: DbOrTx, provider: PaymentProviderId, notice: Notice
   // Read again: nothing below can change until this transaction ends.
   const first = await tx.payment.findUniqueOrThrow({
     where: { id: notice.paymentId },
-    include: { subscription: true, paymentLink: true },
+    include: firstPaymentInclude,
   });
   const saved = await tx.payment.findUnique({
     where: { provider_providerPaymentId: { provider, providerPaymentId: notice.providerPaymentId } },
@@ -103,16 +112,23 @@ async function applyPaid(tx: DbOrTx, provider: PaymentProviderId, notice: Notice
     await applyRenewal(tx, notice, { first, saved });
   }
 
-  // The provider may only keep charging for the subscription this student really has.
-  const { providerSubscriptionId } = notice;
-  const isAccepted = await tx.subscription.count({
-    where: { id: subscription.id, providerSubscriptionId, status: { in: ["ACTIVE", "PAST_DUE"] } },
-  });
-  if (isAccepted === 0) return { cancelSubscription: providerSubscriptionId };
-  return link ? { closeCheckouts: { paymentLinkId: link.id } } : {};
+  if (notice.renewal) {
+    // The provider may only keep charging for the subscription this student really has.
+    const { providerSubscriptionId } = notice.renewal;
+    const isAccepted = await tx.subscription.count({
+      where: { id: subscription.id, providerSubscriptionId, status: { in: ["ACTIVE", "PAST_DUE"] } },
+    });
+    if (isAccepted === 0) return { cancelSubscription: providerSubscriptionId };
+  }
+  const isUsedUp = link && (await tx.paymentLink.count({ where: { id: link.id, status: "PAID" } })) > 0;
+  return isUsedUp ? { closeCheckouts: { paymentLinkId: link.id } } : {};
 }
 
-type FirstPayment = Prisma.PaymentGetPayload<{ include: { subscription: true; paymentLink: true } }>;
+const firstPaymentInclude = {
+  subscription: { include: { plan: { select: { interval: true } } } },
+  paymentLink: true,
+} satisfies Prisma.PaymentInclude;
+type FirstPayment = Prisma.PaymentGetPayload<{ include: typeof firstPaymentInclude }>;
 
 /** Why this payment cannot give a place in the group, or null when it can. */
 async function findEnrolmentProblem(
@@ -145,20 +161,7 @@ async function findEnrolmentProblem(
 
 /** The subscription, the student, the group and the link change together or not at all. */
 async function enrol(tx: DbOrTx, notice: Notice<"paid">, { subscription, paymentLink: link, ...payment }: FirstPayment) {
-  const { id: subscriptionId, studentId, groupId } = subscription;
-  await tx.subscription.update({
-    where: { id: subscriptionId },
-    data: {
-      status: "ACTIVE",
-      amount: notice.amount,
-      currency: notice.currency,
-      currentPeriodStart: notice.period.start,
-      currentPeriodEnd: notice.period.end,
-      providerSubscriptionId: notice.providerSubscriptionId,
-      canceledAt: null,
-    },
-  });
-
+  const { id: subscriptionId, studentId, groupId, plan } = subscription;
   const student = await tx.student.findUniqueOrThrow({ where: { id: studentId } });
   // A new student may have corrected the details after the record was created.
   const corrected =
@@ -174,6 +177,27 @@ async function enrol(tx: DbOrTx, notice: Notice<"paid">, { subscription, payment
   await tx.student.update({
     where: { id: studentId },
     data: { ...corrected, status: "ACTIVE", ...(notice.customerId && { stripeCustomerId: notice.customerId }) },
+  });
+
+  // The provider knows the period only when it renews by itself.
+  const { renewal } = notice;
+  const { start, end, anchorDay } = renewal
+    ? { ...renewal, anchorDay: null }
+    : firstPeriod(notice.paidAt, plan.interval, corrected.timeZone ?? student.timeZone);
+  await tx.subscription.update({
+    where: { id: subscriptionId },
+    data: {
+      status: "ACTIVE",
+      amount: notice.amount,
+      currency: notice.currency,
+      // The student may have opened checkouts for other methods too. This is the one that was paid.
+      renewalMode: renewal ? "AUTOMATIC" : "MANUAL",
+      providerSubscriptionId: renewal?.providerSubscriptionId ?? null,
+      billingAnchorDay: anchorDay,
+      currentPeriodStart: start,
+      currentPeriodEnd: end,
+      canceledAt: null,
+    },
   });
   const isMember = await tx.groupMembership.count({ where: { studentId, groupId, leftAt: null } });
   if (isMember === 0) await tx.groupMembership.create({ data: { studentId, groupId } });
@@ -210,10 +234,12 @@ async function applyRenewal(
   notice: Notice<"paid">,
   { first: { subscription, provider, method }, saved }: { first: FirstPayment; saved: { id: string } | null },
 ): Promise<void> {
+  const { renewal } = notice;
   const isLive = subscription.status === "ACTIVE" || subscription.status === "PAST_DUE";
   const paidBeforeTheEnd = subscription.canceledAt !== null && notice.paidAt <= subscription.canceledAt;
   const reason = ((): ReviewReason | null => {
-    if (subscription.providerSubscriptionId !== notice.providerSubscriptionId) return "DUPLICATE_PAYMENT";
+    // A single payment pays for one thing only, so a second one for the same checkout is extra.
+    if (!renewal || subscription.providerSubscriptionId !== renewal.providerSubscriptionId) return "DUPLICATE_PAYMENT";
     if (!isLive && !paidBeforeTheEnd) return "SUBSCRIPTION_ENDED";
     if (notice.amount !== subscription.amount || notice.currency !== subscription.currency) return "AMOUNT_MISMATCH";
     return null;
@@ -243,13 +269,13 @@ async function applyRenewal(
     if (reason) await reportProblem(tx, payment.id, reason);
   }
   // A different amount is only a question for the manager: the student keeps the place.
-  if (!isLive || (reason && reason !== "AMOUNT_MISMATCH")) return;
+  if (!renewal || !isLive || (reason && reason !== "AMOUNT_MISMATCH")) return;
   // A late message about an older period must not shorten the current one.
-  if (subscription.currentPeriodEnd && notice.period.end <= subscription.currentPeriodEnd) return;
+  if (subscription.currentPeriodEnd && renewal.end <= subscription.currentPeriodEnd) return;
 
   await tx.subscription.update({
     where: { id: subscription.id },
-    data: { status: "ACTIVE", currentPeriodStart: notice.period.start, currentPeriodEnd: notice.period.end },
+    data: { status: "ACTIVE", currentPeriodStart: renewal.start, currentPeriodEnd: renewal.end },
   });
   await recordAudit(tx, {
     actorId: null,
@@ -345,6 +371,7 @@ export async function listPaymentsToReview(db: DbOrTx) {
       id: true,
       amount: true,
       currency: true,
+      method: true,
       status: true,
       paidAt: true,
       reviewReason: true,

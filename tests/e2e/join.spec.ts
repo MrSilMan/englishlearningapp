@@ -1,5 +1,5 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expectAccessible } from "./accessible";
 import { addGroupWithStudents, fillGroup, setLink } from "./data";
 import { MANAGER_SESSION } from "./manager";
 
@@ -35,13 +35,6 @@ async function createLink(page: Page, options: { groupId: string; name?: string;
   const url = await page.getByLabel("Link pessoal").inputValue();
   const id = (await page.getByRole("link", { name: "Ver detalhes" }).getAttribute("href"))!.split("/").at(-1)!;
   return { url, id };
-}
-
-async function expectAccessible(page: Page) {
-  const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
-  expect.soft(violations.map((v) => `${v.id}: ${v.nodes.map((node) => node.target).join(", ")}`), page.url()).toEqual([]);
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  expect.soft(overflow, `${page.url()} scrolls sideways`).toBeLessThanOrEqual(0);
 }
 
 test("the manager sends a link, the student pays and appears as active in the group", async ({ page, browser, context }) => {
@@ -142,6 +135,45 @@ test("the manager sends a link, the student pays and appears as active in the gr
   await expect(heading(stranger, "Este link já foi usado")).toBeVisible();
   expect(await stranger.content()).not.toContain(invite);
   await Promise.all([student, stranger].map((other) => other.context().close()));
+});
+
+test("a Brazilian student pays with Pix after letting the first code expire", async ({ page, browser }) => {
+  const invite = "https://chat.whatsapp.com/brasil";
+  const { groupId, groupName } = await addGroupWithStudents([], { whatsapp: invite });
+  const { url } = await createLink(page, { groupId, name: "João Souza" });
+  const student = await openAsStudent(browser, url);
+  await student.getByLabel("Telefone").fill(`+55 119${Math.random().toString().slice(2, 10)}`);
+  await student.getByLabel("E-mail").fill("joao@example.com");
+  await expect(student.getByRole("radio", { name: "Cartão" })).toBeChecked();
+  await expect(student.getByText("Você paga um mês agora.")).toBeVisible();
+  await expect(student.getByText("Esse imposto é pago por você.")).toBeVisible();
+  await student.getByRole("radio", { name: "Pix" }).check();
+  await expectAccessible(student);
+  await student.getByRole("button", { name: "Continuar para o pagamento" }).click();
+
+  await expect(heading(student, "Stripe de teste")).toBeVisible();
+  await expect(student.getByText("Método: pix")).toBeVisible();
+  await expect(student.getByText("120 BRL")).toBeVisible();
+  await student.getByRole("button", { name: "Deixar o código expirar" }).click();
+  await expect(heading(student, "Aguardando o pagamento")).toBeVisible();
+  await expect(heading(student, "O tempo para pagar terminou")).toBeVisible({ timeout: 15_000 });
+  await expectAccessible(student);
+
+  // What was typed and chosen is still there.
+  await student.getByRole("link", { name: "Tentar de novo" }).click();
+  await expect(student.getByLabel("E-mail")).toHaveValue("joao@example.com");
+  await expect(student.getByRole("radio", { name: "Pix" })).toBeChecked();
+  await student.getByRole("button", { name: "Continuar para o pagamento" }).click();
+  await student.getByRole("button", { name: "Pagar" }).click();
+  await expect(heading(student, "Inscrição confirmada")).toBeVisible({ timeout: 15_000 });
+  await expect(student.getByRole("link", { name: "Entrar no grupo do WhatsApp" })).toHaveAttribute("href", invite);
+
+  await page.goto(`/grupos/${groupId}`);
+  await expect(heading(page, groupName)).toBeVisible();
+  await page.getByRole("link", { name: "João Souza" }).click();
+  await expect(page.getByText("Ativo", { exact: true })).toBeVisible();
+  await expect(page.getByText("Pix", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+  await student.context().close();
 });
 
 test("a price in the wrong currency is blocked and flagged for the manager", async ({ page, browser }) => {

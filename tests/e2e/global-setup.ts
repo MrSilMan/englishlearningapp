@@ -1,10 +1,10 @@
 import { spawnSync } from "node:child_process";
 import { Redis } from "ioredis";
-import { recreateDatabase, testEnv } from "../test-database";
+import { E2E_REDIS_INDEX, recreateDatabase, testEnv } from "../test-database";
 import { manager } from "./manager";
 
 export default async function globalSetup() {
-  const env = testEnv("e2e", 2);
+  const env = testEnv("e2e", E2E_REDIS_INDEX);
   await recreateDatabase(env.DATABASE_URL!);
 
   // Clears login attempts from the previous run. This Redis index is used only by these tests.

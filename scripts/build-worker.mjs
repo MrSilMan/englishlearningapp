@@ -14,6 +14,8 @@ await build({
   banner: {
     js: "import { createRequire as __createRequire } from \"node:module\"; const require = __createRequire(import.meta.url);",
   },
+  // Removes development-only code, as Next.js does for the app.
+  define: { "process.env.NODE_ENV": '"production"' },
   sourcemap: true,
   sourcesContent: false,
   logLevel: "warning",

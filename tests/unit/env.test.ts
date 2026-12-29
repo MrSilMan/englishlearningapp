@@ -42,6 +42,22 @@ describe("parseEnv", () => {
     }
   });
 
+  it("keeps Pix off by default, and Pix Automático off without Pix", () => {
+    expect(parseEnv(valid)).toMatchObject({ PIX_ENABLED: false, PIX_AUTOMATIC_ENABLED: false, PIX_IOF_PAID_BY: "student" });
+    expect(parseEnv({ ...valid, PIX_ENABLED: "true", PIX_AUTOMATIC_ENABLED: "true" }).PIX_AUTOMATIC_ENABLED).toBe(true);
+    expect(() => parseEnv({ ...valid, PIX_AUTOMATIC_ENABLED: "true" })).toThrow("PIX_AUTOMATIC_ENABLED");
+  });
+
+  it("refuses to start with the Multicaixa mock in production or next to real money", () => {
+    const mock = { ...valid, MULTICAIXA_PROVIDER: "mock" };
+    expect(parseEnv(mock).MULTICAIXA_PROVIDER).toBe("mock");
+    expect(parseEnv({ ...valid, MULTICAIXA_PROVIDER: "" }).MULTICAIXA_PROVIDER).toBeUndefined();
+    const live = { STRIPE_SECRET_KEY: "sk_live_abc", STRIPE_WEBHOOK_SECRET: "whsec_abc" };
+    for (const changes of [{ NODE_ENV: "production" }, live]) {
+      expect(() => parseEnv({ ...mock, ...changes })).toThrow("MULTICAIXA_PROVIDER");
+    }
+  });
+
   it("rejects the wrong protocol without printing the value", () => {
     let message = "";
     try {

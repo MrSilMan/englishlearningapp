@@ -1,19 +1,28 @@
-import { randomInt } from "node:crypto";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { POST } from "@/app/api/webhooks/stripe/route";
-import type { CountryCode } from "@/config/markets";
 import { getDb } from "@/server/db/client";
 import { getPool } from "@/server/db/pool";
-import { hashToken } from "@/server/links/token";
-import { getProviders } from "@/server/payments/registry";
+import { findProvider, getProviders } from "@/server/payments/registry";
 import { getRedis } from "@/server/redis/client";
 import { closeCheckouts, getCheckoutStatus, startCheckout } from "@/server/services/checkout";
 import { confirmJoin, getJoinPage } from "@/server/services/join";
-import { createLink, linkSchema, revokeLink } from "@/server/services/links";
+import { revokeLink } from "@/server/services/links";
 import { listPaymentsToReview, resolvePayment } from "@/server/services/payments";
-import { deactivateStudent, studentSchema } from "@/server/services/students";
+import { deactivateStudent } from "@/server/services/students";
 import { FakeStripe, type FakeEvent } from "../fake-stripe/fake-stripe";
-import { FAKE_STRIPE_PORTS } from "../test-database";
+import {
+  checkOut,
+  createJoinLink,
+  createSale,
+  deliver,
+  linkRow,
+  paymentRow,
+  person,
+  PHONES,
+  send,
+  studentRow,
+  subscriptionRow,
+  urls,
+} from "./checkout-helpers";
 import { createGroupRow, createManager, createPlanRow, createStudentRow, createSubscriptionRow, groupsOf } from "./factories";
 
 const db = getDb();
@@ -24,16 +33,10 @@ let planId: string;
 
 beforeAll(async () => {
   actor = await createManager();
-  await stripe.listen(FAKE_STRIPE_PORTS[1]!);
+  await stripe.listen(Number(new URL(process.env.STRIPE_API_URL!).port));
 });
 beforeEach(async () => {
-  groupId = (await createGroupRow({ whatsappInviteUrl: "https://chat.whatsapp.com/abc" })).id;
-  const prices = [
-    { country: null, currency: "EUR", amount: 2500 },
-    { country: "AO", currency: "AOA", amount: 2_000_000 },
-    { country: "BR", currency: "BRL", amount: 12_000 },
-  ];
-  planId = (await db.plan.create({ data: { name: "Plano mensal", prices: { create: prices } } })).id;
+  ({ groupId, planId } = await createSale());
 });
 afterEach(() => {
   stripe.failNext = null;
@@ -44,50 +47,7 @@ afterAll(async () => {
   getRedis().disconnect();
 });
 
-const PHONES: Record<string, () => string> = {
-  AO: () => `9${randomInt(1e7, 1e8)}`,
-  BR: () => `119${randomInt(1e7, 1e8)}`,
-  PT: () => `91${randomInt(1e6, 1e7)}`,
-};
-const person = (changes: { country?: CountryCode; phone?: string; email?: string; name?: string } = {}) => {
-  const country = changes.country ?? "AO";
-  return studentSchema.parse({ name: "Ana Silva", email: "ana@example.com", country, phone: PHONES[country]!(), ...changes });
-};
-
-async function newLink() {
-  const expiresOn = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
-  const input = { groupId, planId, name: "", country: "", phone: "", customAmount: "", customCurrency: "", expiresOn };
-  const result = await createLink(db, actor, linkSchema("Africa/Luanda").parse(input));
-  if (!result.ok) throw new Error(JSON.stringify(result));
-  return { id: result.link.id, tokenHash: hashToken(result.link.token) };
-}
-type Link = Awaited<ReturnType<typeof newLink>>;
-
-const urls = {
-  statusUrl: (reference: string) => `http://localhost:3000/join/x/pagamento?sessao=${reference}`,
-  cancelUrl: "http://localhost:3000/join/x",
-};
-
-/** What the join form does: confirm the details, then open the checkout. */
-async function checkOut(link: Link, details = person()) {
-  const confirmed = await confirmJoin(db, link.tokenHash, details);
-  if (!confirmed.ok) throw new Error(confirmed.error);
-  const { linkId, studentId } = confirmed;
-  const request = { linkId, studentId, country: details.country, email: details.email, ...urls };
-  const checkout = await startCheckout(db, getProviders(), request);
-  if (!checkout.ok) throw new Error(checkout.error);
-  const payment = await db.payment.findUniqueOrThrow({ where: { checkoutSessionId: checkout.reference } });
-  return { ...checkout, studentId, request, paymentId: payment.id, subscriptionId: payment.subscriptionId };
-}
-
-const send = ({ body, signature }: Pick<FakeEvent, "body" | "signature">) =>
-  POST(new Request("http://localhost/api/webhooks/stripe", { method: "POST", body, headers: { "stripe-signature": signature } }));
-
-async function deliver(...events: FakeEvent[]) {
-  const results = [];
-  for (const event of events) results.push(((await (await send(event)).json()) as { result: string }).result);
-  return results;
-}
+const newLink = () => createJoinLink(actor, { groupId, planId });
 
 /** A student who has paid and is in the group. */
 async function enrolled(details = person()) {
@@ -99,10 +59,6 @@ async function enrolled(details = person()) {
   return { ...checkout, link, stripeId: subscription.providerSubscriptionId! };
 }
 
-const paymentRow = (id: string) => db.payment.findUniqueOrThrow({ where: { id } });
-const subscriptionRow = (id: string) => db.subscription.findUniqueOrThrow({ where: { id } });
-const linkRow = (id: string) => db.paymentLink.findUniqueOrThrow({ where: { id } });
-const studentRow = (id: string) => db.student.findUniqueOrThrow({ where: { id } });
 const fakeSubscriptionOf = (paymentId: string) =>
   [...stripe.subscriptions.values()].find(({ metadata }) => metadata.paymentId === paymentId);
 
@@ -132,9 +88,9 @@ describe("opening the checkout", () => {
 
   it("returns to the same checkout when the form is sent again, even twice at once", async () => {
     const link = await newLink();
-    const details = person();
+    const details = person({ country: "PT" });
     const { studentId, linkId } = (await confirmJoin(db, link.tokenHash, details)) as { studentId: string; linkId: string };
-    const request = { linkId, studentId, country: details.country, email: details.email, ...urls };
+    const request = { linkId, studentId, country: details.country, email: details.email, method: null, payerPhone: null, ...urls };
     const answers = await Promise.all([1, 2].map(() => startCheckout(db, getProviders(), request)));
     answers.push(await startCheckout(db, getProviders(), request));
     expect(new Set(answers.map((answer) => answer.ok && answer.reference)).size).toBe(1);
@@ -566,11 +522,11 @@ describe("deactivating a student who pays automatically", () => {
 
   it("still finishes when Stripe's own message arrives first", async () => {
     const { studentId, link } = await enrolled();
-    const [provider] = getProviders();
+    const provider = findProvider(getProviders(), "STRIPE")!;
     const slow = {
-      ...provider!,
+      ...provider,
       cancelSubscription: async (reference: string) => {
-        await provider!.cancelSubscription(reference);
+        await provider.cancelSubscription(reference);
         await deliver(stripe.change(reference, {}));
       },
     };

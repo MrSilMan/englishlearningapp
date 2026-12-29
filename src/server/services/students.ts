@@ -197,7 +197,7 @@ export async function deactivateStudent(
   const live = { studentId: id, status: { in: ["ACTIVE", "PAST_DUE"] } } satisfies Prisma.SubscriptionWhereInput;
   const automatic = await db.subscription.findMany({
     where: { ...live, renewalMode: "AUTOMATIC" },
-    select: { id: true, providerSubscriptionId: true, payments: { select: { provider: true }, take: 1 } },
+    select: { id: true, providerSubscriptionId: true, payments: { where: { paidAt: { not: null } }, select: { provider: true }, take: 1 } },
   });
   const stopped: string[] = [];
   for (const { id: subscriptionId, providerSubscriptionId, payments } of automatic) {

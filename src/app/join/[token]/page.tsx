@@ -12,6 +12,7 @@ import { convertSchedule, formatSchedule } from "@/lib/schedule";
 import { getDb } from "@/server/db/client";
 import { readToken } from "@/server/links/token";
 import { getClientIp } from "@/server/rate-limit/client-ip";
+import type { MethodSupport } from "@/server/payments/provider";
 import { findMethods, getProviders } from "@/server/payments/registry";
 import { allowJoinView } from "@/server/rate-limit/join";
 import { getCheckoutStatus } from "@/server/services/checkout";
@@ -49,15 +50,32 @@ export default async function JoinPage({ params }: PageProps<"/join/[token]">) {
   if (page.state !== "open") return <Message state={page.state} locale={locale} />;
 
   const { group, plan, prices } = page;
-  const [t, tInterval, tRenews, messages] = await Promise.all([
+  const [t, tInterval, tMethod, messages] = await Promise.all([
     getTranslations({ locale, namespace: "join" }),
     getTranslations({ locale, namespace: "labels.perInterval" }),
-    getTranslations({ locale, namespace: "join.renews" }),
+    getTranslations({ locale, namespace: "labels.method" }),
     getMessages({ locale }),
   ]);
   const names = countryNames(locale);
   const onClock = (timeZone: string) =>
     formatSchedule(convertSchedule(group.schedule, group.timeZone, timeZone), locale);
+  /** What the student should know before choosing this way to pay. */
+  const describeMethod = ({ method, renewalMode, needsPhone, iof }: MethodSupport) => {
+    const isAutomatic = renewalMode === "AUTOMATIC";
+    const isPix = method === "PIX";
+    return {
+      method,
+      label: isPix && isAutomatic ? t("pixAutomatic") : tMethod(method),
+      needsPhone: needsPhone === true,
+      note: [
+        needsPhone && t("approveInApp"),
+        t(`${isAutomatic ? (isPix ? "renewsPix" : "renews") : "paysOnce"}.${plan.interval}`),
+        iof && t(`iof.${iof}`),
+      ]
+        .filter(Boolean)
+        .join(" "),
+    };
+  };
   const groupCountry = COUNTRY_CODES.find((code) => MARKETS[code].timeZone === group.timeZone);
   const { join, form, fieldErrors, actionErrors } = messages;
 
@@ -76,12 +94,12 @@ export default async function JoinPage({ params }: PageProps<"/join/[token]">) {
           countries={COUNTRY_CODES.map((code) => {
             const price = prices[code];
             const amount = price.ok && formatMoney(price.amount, price.currency, localeForCountry(code));
-            const [option] = price.ok ? findMethods(getProviders(), code, price.currency) : [];
+            const methods = price.ok ? findMethods(getProviders(), code, price.currency) : [];
             return {
               code,
               label: names[code],
               price: amount ? `${amount} ${tInterval(plan.interval)}` : null,
-              renewal: option?.support.renewalMode === "AUTOMATIC" ? tRenews(plan.interval) : null,
+              methods: methods.map(({ support }) => describeMethod(support)),
               schedule: onClock(MARKETS[code].timeZone),
               clock: t(`clock.${code}`),
             };
@@ -95,6 +113,7 @@ export default async function JoinPage({ params }: PageProps<"/join/[token]">) {
             phone: page.phone ? formatPhone(page.phone) : "",
             country: page.country,
             email: page.email ?? "",
+            method: page.method,
           }}
           validUntil={new Intl.DateTimeFormat(locale, {
             dateStyle: "short",

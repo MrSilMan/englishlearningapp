@@ -1,9 +1,10 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { Client } from "pg";
-import { testEnv } from "../test-database";
+import { createToken } from "@/server/links/token";
+import { E2E_REDIS_INDEX, testEnv } from "../test-database";
 
 async function run<T>(work: (client: Client) => Promise<T>): Promise<T> {
-  const client = new Client({ connectionString: testEnv("e2e", 2).DATABASE_URL });
+  const client = new Client({ connectionString: testEnv("e2e", E2E_REDIS_INDEX).DATABASE_URL });
   await client.connect();
   try {
     return await work(client);
@@ -54,4 +55,17 @@ export async function setLink(id: string, state: "PAID" | "EXPIRED"): Promise<vo
 
 export async function fillGroup(groupId: string): Promise<void> {
   await run((client) => client.query(`UPDATE "Group" SET "capacity" = 1 WHERE "id" = $1`, [groupId]));
+}
+
+/** A new link for the monthly plan, without going through the manager's pages. Returns its path. */
+export async function addLink(groupId: string): Promise<string> {
+  const { token, tokenHash } = createToken();
+  await run((client) =>
+    client.query(
+      `INSERT INTO "PaymentLink" ("id", "type", "tokenHash", "groupId", "planId", "expiresAt", "updatedAt")
+       SELECT $1, 'ENROLMENT', $2, $3, "id", now() + interval '7 days', now() FROM "Plan" WHERE "name" = 'Plano mensal' LIMIT 1`,
+      [randomUUID(), tokenHash, groupId],
+    ),
+  );
+  return `/join/${token}`;
 }

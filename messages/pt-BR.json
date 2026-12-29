@@ -41,7 +41,7 @@
     "backToDashboard": "Voltar ao painel",
     "links": "Links",
     "reviewTitle": "{count, plural, one {# pagamento para revisar} other {# pagamentos para revisar}}",
-    "reviewText": "O dinheiro foi recebido, mas é preciso decidir o que fazer. Os reembolsos são feitos no painel do Stripe.",
+    "reviewText": "O dinheiro foi recebido, mas é preciso decidir o que fazer. Os reembolsos são feitos fora deste aplicativo: no painel do Stripe ou, no Multicaixa Express, com a operadora do serviço.",
     "reviewDone": "Marcar como resolvido",
     "reviewDoneTitle": "Este pagamento está resolvido?",
     "reviewDoneText": "Confirme só depois de reembolsar o pagamento ou de combinar outra solução com o aluno. O pagamento sai desta lista, mas fica no histórico."
@@ -75,14 +75,15 @@
     "planPriceMissing": "Este plano não tem preço para o país escolhido.",
     "groupUnavailable": "Este grupo não está mais aberto.",
     "groupFull": "Este grupo está cheio.",
-    "planUnavailable": "Este plano não está mais ativo."
+    "planUnavailable": "Este plano não está mais ativo.",
+    "angolanPhone": "Digite o número angolano cadastrado no Multicaixa Express, por exemplo 923 456 789."
   },
   "actionErrors": {
     "checkFields": "Verifique os campos destacados.",
     "unexpected": "Não foi possível concluir. Tente novamente.",
     "notFound": "Este registro não existe mais. Atualize a página.",
     "groupHasMembers": "Este grupo ainda tem alunos. Mova-os para outro grupo antes de arquivar.",
-    "automaticRenewal": "Não foi possível cancelar a renovação automática do cartão, por isso nada foi alterado. Tente novamente em instantes.",
+    "automaticRenewal": "Não foi possível cancelar a renovação automática, por isso nada foi alterado. Tente novamente em instantes.",
     "studentNotActive": "Este aluno não está mais ativo. Atualize a página.",
     "studentNotInactive": "Desative o aluno antes de anonimizar os dados.",
     "linkClosed": "Este link não está mais ativo. Atualize a página.",
@@ -93,7 +94,8 @@
     "groupUnavailable": "O grupo deste link não está mais aberto.",
     "groupFull": "O grupo deste link está cheio.",
     "planUnavailable": "O plano deste link não está mais ativo.",
-    "cannotContinue": "Não foi possível continuar com estes dados. Continue a conversa no WhatsApp para resolvermos."
+    "cannotContinue": "Não foi possível continuar com estes dados. Continue a conversa no WhatsApp para resolvermos.",
+    "methodUnavailable": "Essa forma de pagamento não está mais disponível. Escolha outra."
   },
   "status": {
     "student": {
@@ -265,10 +267,10 @@
     "export": "Exportar dados",
     "deactivate": "Desativar",
     "deactivateTitle": "Desativar este aluno?",
-    "deactivateText": "O aluno sai dos grupos, as assinaturas são canceladas imediatamente, sem reembolso, e os links não pagos deixam de funcionar. O cartão deixa de ser cobrado. Para voltar, ele precisa de um novo link de inscrição.",
+    "deactivateText": "O aluno sai dos grupos, as assinaturas são canceladas imediatamente, sem reembolso, e os links não pagos deixam de funcionar. As cobranças automáticas param. Para voltar, ele precisa de um novo link de inscrição.",
     "anonymise": "Anonimizar",
     "anonymiseTitle": "Apagar os dados pessoais?",
-    "anonymiseText": "O nome, o telefone e o e-mail são apagados para sempre. Os pagamentos ficam guardados sem identificação. Não é possível desfazer. Se o aluno pediu uma cópia, exporte antes. Se ele pagou com cartão, apague também o cliente no painel do Stripe.",
+    "anonymiseText": "O nome, o telefone e o e-mail são apagados para sempre. Os pagamentos ficam guardados sem identificação. Não é possível desfazer. Se o aluno pediu uma cópia, exporte antes. Se ele pagou com cartão ou Pix, apague também os dados dele no painel do Stripe.",
     "anonymisedNote": "Os dados pessoais deste aluno foram apagados.",
     "endsThen": "Termina nesta data"
   },
@@ -395,7 +397,26 @@
       "MONTH": "O cartão é cobrado automaticamente todos os meses, até você cancelar.",
       "QUARTER": "O cartão é cobrado automaticamente a cada três meses, até você cancelar.",
       "YEAR": "O cartão é cobrado automaticamente todos os anos, até você cancelar."
-    }
+    },
+    "method": "Forma de pagamento",
+    "pixAutomatic": "Pix Automático",
+    "renewsPix": {
+      "MONTH": "O Pix é cobrado automaticamente todos os meses, até você cancelar.",
+      "QUARTER": "O Pix é cobrado automaticamente a cada três meses, até você cancelar.",
+      "YEAR": "O Pix é cobrado automaticamente todos os anos, até você cancelar."
+    },
+    "paysOnce": {
+      "MONTH": "Você paga um mês agora. Antes de terminar, recebe pelo WhatsApp um link para renovar.",
+      "QUARTER": "Você paga três meses agora. Antes de terminarem, recebe pelo WhatsApp um link para renovar.",
+      "YEAR": "Você paga um ano agora. Antes de terminar, recebe pelo WhatsApp um link para renovar."
+    },
+    "iof": {
+      "student": "O seu banco pode acrescentar o IOF, um imposto sobre pagamentos ao exterior. Esse imposto é pago por você.",
+      "business": "O preço já inclui o IOF, um imposto sobre pagamentos ao exterior. Você não paga nada a mais."
+    },
+    "approveInApp": "Você recebe um pedido no aplicativo Multicaixa Express e aprova no celular.",
+    "payerPhone": "Número do Multicaixa Express",
+    "payerPhoneHelp": "Deixe em branco se for o telefone informado acima."
   },
   "checkout": {
     "title": "Pagamento",
@@ -412,7 +433,16 @@
     "reviewText": "Não foi possível concluir a inscrição automaticamente, e não haverá mais cobranças. Continue a conversa no WhatsApp para combinarmos a solução ou o reembolso.",
     "notPaidTitle": "O pagamento não foi concluído",
     "notPaidText": "Nada foi cobrado. Você pode tentar de novo com o mesmo link.",
-    "tryAgain": "Tentar de novo"
+    "tryAgain": "Tentar de novo",
+    "waitingPixTitle": "Aguardando o pagamento",
+    "waitingPixText": "Assim que o banco confirmar o Pix, esta página se atualiza sozinha.",
+    "approveTitle": "Aprove o pagamento no celular",
+    "approveText": "Abra o aplicativo Multicaixa Express e aprove o pagamento de {amount} até as {time}. Depois, esta página se atualiza sozinha.",
+    "changeMethod": "Mudar o número ou a forma de pagamento",
+    "rejectedTitle": "O pagamento foi recusado",
+    "rejectedText": "O pedido foi recusado no aplicativo e nada foi cobrado. Você pode tentar de novo com o mesmo link.",
+    "timedOutTitle": "O tempo para pagar terminou",
+    "timedOutText": "Nada foi cobrado. Você pode tentar de novo com o mesmo link."
   },
   "pagination": {
     "label": "Páginas",

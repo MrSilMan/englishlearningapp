@@ -57,6 +57,7 @@ export async function getJoinPage(db: DbOrTx, tokenHash: string, checkoutReferen
     name: typed?.name ?? prefillName,
     phone: typed?.phone ?? prefillPhone,
     email: typed?.email ?? null,
+    method: typed?.method ?? null,
     expiresAt: link.expiresAt,
     group: {
       name: group.name,
@@ -84,16 +85,18 @@ async function getTypedDetails(
 ) {
   const payment = await db.payment.findFirst({
     where: { checkoutSessionId, paymentLinkId: link.id },
-    select: { subscription: { select: { student: { select: { id: true, phone: true } } } } },
+    select: { method: true, subscription: { select: { student: { select: { id: true, phone: true } } } } },
   });
-  const student = payment?.subscription.student;
+  if (!payment) return null;
+  const { student } = payment.subscription;
   // Someone else has used the link since then, so these details are not theirs.
-  if (!student || student.id !== link.studentId || !isCountryCode(link.confirmedCountry)) return null;
+  if (student.id !== link.studentId || !isCountryCode(link.confirmedCountry)) return null;
   return {
     name: link.confirmedName,
     phone: student.phone,
     email: link.confirmedEmail,
     country: link.confirmedCountry,
+    method: payment.method,
   };
 }
 

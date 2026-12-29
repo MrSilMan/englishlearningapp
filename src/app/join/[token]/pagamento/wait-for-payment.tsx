@@ -1,18 +1,23 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 
 const EVERY_MS = 3000;
-const SLOW_AFTER = 10;
 
-/** Reloads the page's data until the payment is confirmed. It checks less often after half a minute. */
-export function WaitForPayment() {
-  const t = useTranslations("checkout");
+type WaitForPaymentProps = {
+  title: string;
+  text: string;
+  /** Replaces the text when the answer takes longer than usual. */
+  slowText: string;
+  slowAfterMs: number;
+};
+
+/** Reloads the page's data until the payment is confirmed or refused, and less often once it is slow. */
+export function WaitForPayment({ title, text, slowText, slowAfterMs }: WaitForPaymentProps) {
   const router = useRouter();
   const [checks, setChecks] = useState(0);
-  const isSlow = checks >= SLOW_AFTER;
+  const isSlow = checks * EVERY_MS >= slowAfterMs;
 
   useEffect(() => {
     const timer = setTimeout(
@@ -27,8 +32,8 @@ export function WaitForPayment() {
 
   return (
     <div role="status">
-      <h1 className="text-2xl font-semibold">{t("waitingTitle")}</h1>
-      <p className="mt-3">{t(isSlow ? "waitingSlow" : "waitingText")}</p>
+      <h1 className="text-2xl font-semibold">{title}</h1>
+      <p className="mt-3">{isSlow ? slowText : text}</p>
     </div>
   );
 }

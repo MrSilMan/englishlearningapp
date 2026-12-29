@@ -22,8 +22,10 @@ export default defineConfig({
           include: ["tests/integration/**/*.test.ts"],
           globalSetup: ["tests/integration/global-setup.ts"],
           setupFiles: ["tests/integration/setup.ts"],
-          // These files share one database.
-          fileParallelism: false,
+          // Each worker gets its own copy of the database.
+          maxWorkers: 4,
+          // Runs after the unit tests. Vitest needs this when projects use different numbers of workers.
+          sequence: { groupOrder: 1 },
           testTimeout: 15_000,
         },
       },
