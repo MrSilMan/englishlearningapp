@@ -45,3 +45,13 @@ export async function isArchived(groupId: string): Promise<boolean> {
     return rows[0]?.archivedAt !== null;
   });
 }
+
+/** Puts a link in a state that would take days, or a payment, to reach. */
+export async function setLink(id: string, state: "PAID" | "EXPIRED"): Promise<void> {
+  const change = state === "PAID" ? `"status" = 'PAID'` : `"expiresAt" = now() - interval '1 minute'`;
+  await run((client) => client.query(`UPDATE "PaymentLink" SET ${change} WHERE "id" = $1`, [id]));
+}
+
+export async function fillGroup(groupId: string): Promise<void> {
+  await run((client) => client.query(`UPDATE "Group" SET "capacity" = 1 WHERE "id" = $1`, [groupId]));
+}

@@ -175,7 +175,7 @@ test("exports, deactivates and anonymises a student", async ({ page }) => {
 test("nothing works without signing in", async ({ page, playwright, baseURL }) => {
   const { groupId, groupName } = await addGroupWithStudents([]);
   const visitor = await playwright.request.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
-  for (const path of ["/alunos", "/alunos/x", "/alunos/x/exportar", "/grupos", `/grupos/${groupId}`, "/grupos/novo", "/planos", "/planos/novo"]) {
+  for (const path of ["/alunos", "/alunos/x", "/alunos/x/exportar", "/grupos", `/grupos/${groupId}`, "/grupos/novo", "/planos", "/planos/novo", "/links", "/links/novo", "/links/x"]) {
     const response = await visitor.get(path, { maxRedirects: 0 });
     expect(response.status(), path).toBe(307);
     expect(response.headers().location, path).toBe("/entrar");

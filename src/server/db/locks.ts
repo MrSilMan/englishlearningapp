@@ -5,7 +5,7 @@ import type { DbOrTx } from "./client";
  * Row locks last until the transaction ends. Checks made after taking a lock still hold when the
  * change is saved, even if someone else is changing the same group or student.
  *
- * To avoid deadlocks, always lock groups first and students second.
+ * To avoid deadlocks, always lock in this order: groups, students, links.
  */
 
 /** Needed before adding members or archiving, for the capacity and archive checks. */
@@ -22,4 +22,9 @@ export async function lockStudents(tx: DbOrTx, ids: string[]) {
     SELECT "id", "status", "country" FROM "Student"
     WHERE "id" IN (${Prisma.join(ids)})
     ORDER BY "id" FOR UPDATE`;
+}
+
+/** Needed before changing a link's status or using it. */
+export async function lockLink(tx: DbOrTx, id: string): Promise<void> {
+  await tx.$queryRaw`SELECT "id" FROM "PaymentLink" WHERE "id" = ${id} FOR UPDATE`;
 }

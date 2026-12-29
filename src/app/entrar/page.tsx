@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { getTranslations } from "next-intl/server";
+import { NextIntlClientProvider } from "next-intl";
+import { getMessages, getTranslations } from "next-intl/server";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { getManager } from "@/server/auth/session";
 import { LoginForm } from "./login-form";
@@ -12,7 +13,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function LoginPage() {
   if (await getManager()) redirect("/painel");
-  const t = await getTranslations("login");
+  const [t, { login }] = await Promise.all([getTranslations("login"), getMessages()]);
 
   return (
     <main className="flex min-h-dvh items-center justify-center bg-muted px-4 py-10">
@@ -22,7 +23,9 @@ export default async function LoginPage() {
           <CardDescription>{t("subtitle")}</CardDescription>
         </CardHeader>
         <CardContent>
-          <LoginForm />
+          <NextIntlClientProvider messages={{ login }}>
+            <LoginForm />
+          </NextIntlClientProvider>
         </CardContent>
       </Card>
     </main>

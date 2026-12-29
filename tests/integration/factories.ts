@@ -47,3 +47,18 @@ export async function groupsOf(studentId: string) {
   const rows = await db.groupMembership.findMany({ where: { studentId, leftAt: null } });
   return rows.map(({ groupId }) => groupId);
 }
+
+/** A plan with a price in euros, one for Angola and none for Brazil. */
+export function createPricedPlan() {
+  return db.plan.create({
+    data: {
+      name: "Plan",
+      prices: {
+        create: [
+          { country: null, currency: "EUR", amount: 2500 },
+          { country: "AO", currency: "AOA", amount: 2_000_000 },
+        ],
+      },
+    },
+  });
+}

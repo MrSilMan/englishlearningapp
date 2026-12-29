@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { COUNTRY_CODES } from "@/config/markets";
-import { countriesWithoutPrice, PRICE_SLOTS, selectPrice } from "@/server/services/pricing";
+import { countriesWithoutPrice, PRICE_SLOTS, priceForLink, selectPrice } from "@/server/services/pricing";
 
 const base = { country: null, currency: "EUR", amount: 2500 };
 const angola = { country: "AO", currency: "AOA", amount: 2_000_000 };
@@ -27,6 +27,23 @@ describe("selectPrice", () => {
 
   it("returns nothing when there is no price", () => {
     expect(selectPrice([], "PT")).toBeNull();
+  });
+});
+
+describe("priceForLink", () => {
+  const standard = { customAmount: null, customCurrency: null };
+  const special = { customAmount: 1_500_000, customCurrency: "AOA" };
+
+  it("uses the plan's price for the country", () => {
+    expect(priceForLink(standard, [base, angola], "AO")).toEqual({ ok: true, amount: 2_000_000, currency: "AOA" });
+    expect(priceForLink(standard, [base, angola], "PT")).toEqual({ ok: true, amount: 2500, currency: "EUR" });
+    expect(priceForLink(standard, [base], "BR")).toEqual({ ok: false, reason: "PRICE_MISSING" });
+  });
+
+  it("uses a custom price only in its own currency, even when the plan has a price", () => {
+    expect(priceForLink(special, [base, angola], "AO")).toEqual({ ok: true, amount: 1_500_000, currency: "AOA" });
+    expect(priceForLink(special, [base, angola], "PT")).toEqual({ ok: false, reason: "CURRENCY_MISMATCH" });
+    expect(priceForLink(special, [], "AO")).toMatchObject({ ok: true });
   });
 });
 

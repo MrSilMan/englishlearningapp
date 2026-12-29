@@ -26,9 +26,10 @@ export default async function GroupPage({ params }: PageProps<"/grupos/[id]">) {
   const manager = await requireManager();
   const { id } = await params;
   const db = getDb();
-  const [t, tForm, format, locale, formatSchedule, group, openGroups] = await Promise.all([
+  const [t, tForm, tLinks, format, locale, formatSchedule, group, openGroups] = await Promise.all([
     getTranslations("groups"),
     getTranslations("form"),
+    getTranslations("links"),
     getFormatter(),
     getLocale(),
     getScheduleFormatter(),
@@ -62,6 +63,11 @@ export default async function GroupPage({ params }: PageProps<"/grupos/[id]">) {
         }
         actions={
           <>
+            {!group.archivedAt && (
+              <Button asChild>
+                <Link href={`/links/novo?grupo=${id}`}>{tLinks("new")}</Link>
+              </Button>
+            )}
             <Button asChild variant="outline">
               <Link href={`/grupos/${id}/editar`}>{tForm("edit")}</Link>
             </Button>

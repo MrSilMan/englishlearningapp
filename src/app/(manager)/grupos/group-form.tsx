@@ -14,9 +14,9 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea";
 import { CefrLevel } from "@/generated/prisma/enums";
 import type { FormState } from "@/lib/form-state";
+import type { Lesson } from "@/lib/schedule";
 
 type Option = { value: string; label: string };
-type Lesson = { weekday: number; start: string; end: string };
 
 type GroupFormProps = {
   action: (previous: FormState, formData: FormData) => Promise<FormState>;

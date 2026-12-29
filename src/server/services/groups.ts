@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { TIME_ZONES } from "@/config/markets";
 import { CefrLevel, Prisma } from "@/generated/prisma/client";
+import type { Lesson } from "@/lib/schedule";
 import { studentState } from "@/lib/student-state";
 import { fieldError, optionalText, requiredText } from "@/lib/validation";
 import type { Db, DbOrTx } from "@/server/db/client";
@@ -20,7 +21,6 @@ const scheduleSchema = z.array(
     })
     .refine((lesson) => lesson.end > lesson.start, { path: ["end"], message: fieldError("timeOrder") }),
 );
-export type Lesson = z.infer<typeof scheduleSchema>[number];
 
 const whatsappInviteUrl = z
   .string()

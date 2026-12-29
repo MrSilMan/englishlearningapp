@@ -21,7 +21,17 @@ export async function exportStudent(db: Db, actorId: string, id: string) {
         orderBy: { joinedAt: "asc" },
       },
       links: {
-        select: { type: true, status: true, prefillName: true, prefillPhone: true, prefillCountry: true, createdAt: true },
+        select: {
+          type: true,
+          status: true,
+          prefillName: true,
+          prefillPhone: true,
+          prefillCountry: true,
+          confirmedName: true,
+          confirmedEmail: true,
+          confirmedCountry: true,
+          createdAt: true,
+        },
         orderBy: { createdAt: "asc" },
       },
       subscriptions: {
@@ -84,7 +94,14 @@ export async function anonymiseStudent(db: Db, actorId: string, id: string): Pro
     // A link can hold the same person's details without being connected to the student record.
     await tx.paymentLink.updateMany({
       where: { OR: [{ studentId: id }, ...(phone ? [{ prefillPhone: phone }] : [])] },
-      data: { prefillName: null, prefillPhone: null, prefillCountry: null },
+      data: {
+        prefillName: null,
+        prefillPhone: null,
+        prefillCountry: null,
+        confirmedName: null,
+        confirmedEmail: null,
+        confirmedCountry: null,
+      },
     });
     await tx.studentAccessToken.deleteMany({ where: { studentId: id } });
     await tx.studentSession.deleteMany({ where: { studentId: id } });

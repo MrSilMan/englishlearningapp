@@ -14,6 +14,13 @@ export const FIELD_ERRORS = [
   "amountTooLarge",
   "priceRequired",
   "intervalLocked",
+  "date",
+  "datePast",
+  "currencyMismatch",
+  "planPriceMissing",
+  "groupUnavailable",
+  "groupFull",
+  "planUnavailable",
 ] as const;
 export type FieldError = (typeof FIELD_ERRORS)[number];
 
@@ -25,7 +32,16 @@ export type ActionError =
   | "groupHasMembers"
   | "automaticRenewal"
   | "studentNotActive"
-  | "studentNotInactive";
+  | "studentNotInactive"
+  | "linkClosed"
+  | "linkPaid"
+  | "rateLimited"
+  | "priceUnavailable"
+  | "planPriceMissing"
+  | "groupUnavailable"
+  | "groupFull"
+  | "planUnavailable"
+  | "cannotContinue";
 
 export type ActionResult = { error?: ActionError };
 

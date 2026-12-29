@@ -2,15 +2,16 @@ import type { Metadata } from "next";
 import Form from "next/form";
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
-import type { ReactNode } from "react";
 import { EmptyState } from "@/components/empty-state";
+import { FilterSelect } from "@/components/filter-select";
 import { PageHeader } from "@/components/page-header";
+import { Pagination } from "@/components/pagination";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { COUNTRY_CODES, isCountryCode } from "@/config/markets";
 import { countryNames } from "@/lib/country-names";
@@ -50,27 +51,27 @@ export default async function StudentsPage({ searchParams }: PageProps<"/alunos"
           <Label htmlFor="q">{t("search")}</Label>
           <Input id="q" name="q" type="search" placeholder={t("searchHelp")} defaultValue={filters.search} className="bg-background" />
         </div>
-        <Filter name="grupo" label={t("group")} all={t("all")} value={filters.groupId}>
+        <FilterSelect name="grupo" label={t("group")} all={t("all")} value={filters.groupId}>
           {groups.map(({ id, name }) => (
             <NativeSelectOption key={id} value={id}>
               {name}
             </NativeSelectOption>
           ))}
-        </Filter>
-        <Filter name="pais" label={t("country")} all={t("all")} value={filters.country}>
+        </FilterSelect>
+        <FilterSelect name="pais" label={t("country")} all={t("all")} value={filters.country}>
           {COUNTRY_CODES.map((code) => (
             <NativeSelectOption key={code} value={code}>
               {countries[code]}
             </NativeSelectOption>
           ))}
-        </Filter>
-        <Filter name="estado" label={t("state")} all={t("all")} value={filters.state}>
+        </FilterSelect>
+        <FilterSelect name="estado" label={t("state")} all={t("all")} value={filters.state}>
           {STUDENT_STATES.map((state) => (
             <NativeSelectOption key={state} value={state}>
               {tStatus(state)}
             </NativeSelectOption>
           ))}
-        </Filter>
+        </FilterSelect>
         <Button type="submit">{t("apply")}</Button>
         {hasFilters && (
           <Button asChild variant="ghost">
@@ -122,36 +123,7 @@ export default async function StudentsPage({ searchParams }: PageProps<"/alunos"
         </Card>
       )}
 
-      {pages > 1 && (
-        <nav aria-label={t("pagination")} className="mt-4 flex items-center justify-between gap-4">
-          <PageLink href={page > 1 ? pageHref(filters, page - 1) : null}>{t("previous")}</PageLink>
-          <p className="text-sm text-muted-foreground">{t("page", { page, pages })}</p>
-          <PageLink href={page < pages ? pageHref(filters, page + 1) : null}>{t("next")}</PageLink>
-        </nav>
-      )}
+      <Pagination page={page} pages={pages} href={(target) => pageHref(filters, target)} />
     </>
-  );
-}
-
-type FilterProps = { name: string; label: string; all: string; value: string | undefined; children: ReactNode };
-
-function Filter({ name, label, all, value, children }: FilterProps) {
-  return (
-    <div className="grid min-w-0 flex-1 basis-36 gap-2 sm:max-w-44">
-      <Label htmlFor={name}>{label}</Label>
-      <NativeSelect id={name} name={name} defaultValue={value ?? ""} className="bg-background">
-        <NativeSelectOption value="">{all}</NativeSelectOption>
-        {children}
-      </NativeSelect>
-    </div>
-  );
-}
-
-function PageLink({ href, children }: { href: string | null; children: string }) {
-  if (!href) return <span className="w-24" />;
-  return (
-    <Button asChild variant="outline">
-      <Link href={href}>{children}</Link>
-    </Button>
   );
 }

@@ -81,8 +81,9 @@ enum ReviewReason {
   LINK_INACTIVE
   AMOUNT_MISMATCH
   CURRENCY_MISMATCH
+  PRICE_MISSING
+  ALREADY_ENROLLED
 }
-
 
 // Manager login (Better Auth)
 model User {
@@ -146,17 +147,17 @@ model Verification {
 }
 
 model Student {
-  id               String             @id @default(cuid())
+  id               String               @id @default(cuid())
   name             String
-  phone            String?            @unique // E.164; null once anonymised
+  phone            String?              @unique // E.164; null once anonymised
   email            String?
-  country          String             @db.Char(2)
+  country          String               @db.Char(2)
   locale           String
   timeZone         String
-  status           StudentStatus      @default(PENDING)
-  stripeCustomerId String?            @unique
-  createdAt        DateTime           @default(now())
-  updatedAt        DateTime           @updatedAt
+  status           StudentStatus        @default(PENDING)
+  stripeCustomerId String?              @unique
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
   memberships      GroupMembership[]
   subscriptions    Subscription[]
   links            PaymentLink[]
@@ -250,33 +251,38 @@ model PlanPrice {
 }
 
 model PaymentLink {
-  id             String        @id @default(cuid())
-  type           LinkType
-  tokenHash      String?       @unique // null until a renewal link is sent
-  status         LinkStatus    @default(PENDING)
-  groupId        String
-  planId         String
-  studentId      String?
-  subscriptionId String?
-  renewalForEnd  DateTime? // period end this renewal follows
-  prefillName    String?
-  prefillPhone   String?
-  prefillCountry String?       @db.Char(2)
-  customAmount   Int?
-  customCurrency String?       @db.Char(3)
-  reviewReason   ReviewReason?
-  openedAt       DateTime?
-  usedAt         DateTime?
-  expiresAt      DateTime
-  createdById    String? // null = created by the system
-  createdAt      DateTime      @default(now())
-  updatedAt      DateTime      @updatedAt
-  group          Group         @relation(fields: [groupId], references: [id])
-  plan           Plan          @relation(fields: [planId], references: [id])
-  student        Student?      @relation(fields: [studentId], references: [id])
-  subscription   Subscription? @relation(fields: [subscriptionId], references: [id])
-  createdBy      User?         @relation(fields: [createdById], references: [id])
-  payments       Payment[]
+  id               String        @id @default(cuid())
+  type             LinkType
+  tokenHash        String?       @unique // null until a renewal link is sent
+  status           LinkStatus    @default(PENDING)
+  groupId          String
+  planId           String
+  studentId        String?
+  subscriptionId   String?
+  renewalForEnd    DateTime? // period end this renewal follows
+  prefillName      String?
+  prefillPhone     String?
+  prefillCountry   String?       @db.Char(2)
+  // Typed on the join page. An existing student's record is never changed by a visitor.
+  confirmedName    String?
+  confirmedEmail   String?
+  confirmedCountry String?       @db.Char(2)
+  confirmedAt      DateTime?
+  customAmount     Int?
+  customCurrency   String?       @db.Char(3)
+  reviewReason     ReviewReason?
+  openedAt         DateTime?
+  usedAt           DateTime?
+  expiresAt        DateTime
+  createdById      String? // null = created by the system
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+  group            Group         @relation(fields: [groupId], references: [id])
+  plan             Plan          @relation(fields: [planId], references: [id])
+  student          Student?      @relation(fields: [studentId], references: [id])
+  subscription     Subscription? @relation(fields: [subscriptionId], references: [id])
+  createdBy        User?         @relation(fields: [createdById], references: [id])
+  payments         Payment[]
 
   @@unique([subscriptionId, renewalForEnd])
   @@index([status, expiresAt])

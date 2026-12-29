@@ -72,6 +72,11 @@ export default async function StudentPage({ params }: PageProps<"/alunos/[id]">)
                   {t("students.export")}
                 </a>
               </Button>
+              {!canDeactivate && (
+                <Button asChild variant="outline">
+                  <Link href={`/links/novo?aluno=${id}`}>{t("links.new")}</Link>
+                </Button>
+              )}
               {canDeactivate ? (
                 <ConfirmAction
                   key="deactivate"

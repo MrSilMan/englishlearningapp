@@ -5,6 +5,8 @@
 export const LOCALES = ["pt-PT", "pt-BR"] as const;
 export type Locale = (typeof LOCALES)[number];
 export const DEFAULT_LOCALE: Locale = "pt-PT";
+/** Set once a student's country is known. */
+export const LOCALE_COOKIE = "locale";
 /** Currency of a plan's default price, used by every country without its own price. */
 export const DEFAULT_CURRENCY = "EUR";
 
@@ -38,6 +40,12 @@ export function isCountryCode(value: unknown): value is CountryCode {
 
 export function isLocale(value: unknown): value is Locale {
   return LOCALES.some((locale) => locale === value);
+}
+
+/** Suggests a country from an international number: "+244…" or "00244…". Local numbers give null. */
+export function countryFromPhone(phone: string): CountryCode | null {
+  const number = phone.replace(/[^\d+]/g, "").replace(/^00/, "+");
+  return COUNTRY_CODES.find((code) => number.startsWith(`+${MARKETS[code].callingCode}`)) ?? null;
 }
 
 export function localeForCountry(country: string | null | undefined): Locale {

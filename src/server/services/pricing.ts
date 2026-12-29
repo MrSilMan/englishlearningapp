@@ -17,6 +17,27 @@ export function selectPrice<T extends Price>(prices: readonly T[], country: Coun
   return price?.currency === MARKETS[country].currency ? price : null;
 }
 
+type LinkPrice =
+  | { ok: true; amount: number; currency: string }
+  | { ok: false; reason: "CURRENCY_MISMATCH" | "PRICE_MISSING" };
+
+/** What a student pays through a link. A custom price works only in its own currency. */
+export function priceForLink(
+  link: { customAmount: number | null; customCurrency: string | null },
+  planPrices: readonly Price[],
+  country: CountryCode,
+): LinkPrice {
+  if (link.customAmount !== null && link.customCurrency !== null) {
+    return link.customCurrency === MARKETS[country].currency
+      ? { ok: true, amount: link.customAmount, currency: link.customCurrency }
+      : { ok: false, reason: "CURRENCY_MISMATCH" };
+  }
+  const price = selectPrice(planPrices, country);
+  return price
+    ? { ok: true, amount: price.amount, currency: price.currency }
+    : { ok: false, reason: "PRICE_MISSING" };
+}
+
 /** Countries where this plan cannot be sold yet. */
 export function countriesWithoutPrice(prices: readonly Price[]): CountryCode[] {
   return COUNTRY_CODES.filter((country) => selectPrice(prices, country) === null);
