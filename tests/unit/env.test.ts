@@ -30,6 +30,17 @@ describe("parseEnv", () => {
     expect(() => parseEnv({ ...valid, ...stripe, STRIPE_SECRET_KEY: "pk_test_abc" })).toThrow("STRIPE_SECRET_KEY");
   });
 
+  it("checks the renewal days and the email settings", () => {
+    expect(parseEnv(valid)).toMatchObject({ RENEWAL_GRACE_DAYS: 3, OVERDUE_EXPIRY_DAYS: 30 });
+    expect(parseEnv({ ...valid, RENEWAL_GRACE_DAYS: "0", OVERDUE_EXPIRY_DAYS: "" })).toMatchObject({ RENEWAL_GRACE_DAYS: 0, OVERDUE_EXPIRY_DAYS: 30 });
+    expect(() => parseEnv({ ...valid, RENEWAL_GRACE_DAYS: "30" })).toThrow("OVERDUE_EXPIRY_DAYS");
+    expect(() => parseEnv({ ...valid, RENEWAL_GRACE_DAYS: "-1" })).toThrow("RENEWAL_GRACE_DAYS");
+    const SMTP_URL = "smtp://user:hunter2@mail.example.com:587";
+    expect(parseEnv({ ...valid, SMTP_URL, EMAIL_FROM: "NewFluent <ola@example.com>" }).SMTP_URL).toBe(SMTP_URL);
+    expect(() => parseEnv({ ...valid, SMTP_URL })).toThrow("EMAIL_FROM");
+    expect(() => parseEnv({ ...valid, SMTP_URL: "https://mail.example.com", EMAIL_FROM: "a@b.c" })).toThrow("SMTP_URL");
+  });
+
   it("never lets a real key or another server near the fake Stripe", () => {
     const test = { ...valid, STRIPE_SECRET_KEY: "sk_test_abc", STRIPE_WEBHOOK_SECRET: "whsec_abc" };
     const local = "http://127.0.0.1:12111";

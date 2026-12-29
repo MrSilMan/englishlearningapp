@@ -1,5 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
-import { E2E_REDIS_INDEX, fakeStripePort, testEnv } from "./tests/test-database";
+import { E2E_REDIS_INDEX, fakeSmtpPort, fakeStripePort, testEnv } from "./tests/test-database";
 
 const port = 3106;
 const baseURL = `http://localhost:${port}`;
@@ -43,6 +43,20 @@ export default defineConfig({
       command: "node node_modules/tsx/dist/cli.mjs tests/fake-stripe/server.ts",
       port: fakeStripePort(E2E_REDIS_INDEX),
       env: { APP_URL: baseURL, FAKE_STRIPE_PORT: String(fakeStripePort(E2E_REDIS_INDEX)) },
+      reuseExistingServer: false,
+    },
+    {
+      command: "node node_modules/tsx/dist/cli.mjs tests/fake-smtp/server.ts",
+      port: fakeSmtpPort(E2E_REDIS_INDEX) + 1,
+      env: { FAKE_SMTP_PORT: String(fakeSmtpPort(E2E_REDIS_INDEX)) },
+      reuseExistingServer: false,
+    },
+    {
+      // Sends the emails. The built worker, as in production.
+      command: "node dist/worker/index.mjs",
+      wait: { stdout: /Worker started/ },
+      env: { ...testEnv("e2e", E2E_REDIS_INDEX), APP_URL: baseURL, LOG_LEVEL: "info" },
+      stdout: "ignore",
       reuseExistingServer: false,
     },
     {

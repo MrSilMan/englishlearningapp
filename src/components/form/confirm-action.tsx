@@ -23,10 +23,12 @@ type ConfirmActionProps = {
   title: string;
   text: string;
   destructive?: boolean;
+  /** For the button that closes the dialog, when "cancel" could mean the action itself. */
+  dismissLabel?: string;
 };
 
 /** Asks before running a server action. The dialog stays open if the action is refused. */
-export function ConfirmAction({ action, label, title, text, destructive }: ConfirmActionProps) {
+export function ConfirmAction({ action, label, title, text, destructive, dismissLabel }: ConfirmActionProps) {
   const t = useTranslations("form");
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<ActionError>();
@@ -57,7 +59,7 @@ export function ConfirmAction({ action, label, title, text, destructive }: Confi
         </AlertDialogHeader>
         <FormError error={error} />
         <AlertDialogFooter>
-          <AlertDialogCancel>{t("cancel")}</AlertDialogCancel>
+          <AlertDialogCancel>{dismissLabel ?? t("cancel")}</AlertDialogCancel>
           <Button variant={destructive ? "destructive" : "default"} disabled={pending} onClick={confirm}>
             {pending ? t("working") : label}
           </Button>

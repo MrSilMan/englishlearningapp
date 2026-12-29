@@ -4,6 +4,7 @@ dist/
 coverage/
 playwright-report/
 test-results/
+.emails/
 src/generated/
 next-env.d.ts
 *.tsbuildinfo

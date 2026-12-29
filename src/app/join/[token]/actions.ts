@@ -81,6 +81,7 @@ export async function confirmJoinAction(
       linkId: confirmed.linkId,
       studentId: confirmed.studentId,
       country,
+      locale: localeForCountry(country),
       email,
       method,
       payerPhone,

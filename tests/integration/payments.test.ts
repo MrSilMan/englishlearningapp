@@ -90,7 +90,8 @@ describe("opening the checkout", () => {
     const link = await newLink();
     const details = person({ country: "PT" });
     const { studentId, linkId } = (await confirmJoin(db, link.tokenHash, details)) as { studentId: string; linkId: string };
-    const request = { linkId, studentId, country: details.country, email: details.email, method: null, payerPhone: null, ...urls };
+    const { country, email } = details;
+    const request = { linkId, studentId, country, locale: "pt-PT" as const, email, method: null, payerPhone: null, ...urls };
     const answers = await Promise.all([1, 2].map(() => startCheckout(db, getProviders(), request)));
     answers.push(await startCheckout(db, getProviders(), request));
     expect(new Set(answers.map((answer) => answer.ok && answer.reference)).size).toBe(1);
@@ -169,9 +170,9 @@ describe("paying", () => {
     const [completed, paid] = stripe.pay(reference) as [FakeEvent, FakeEvent];
 
     // Coming back from the checkout proves nothing, and neither does the first message.
-    expect(await getCheckoutStatus(db, link.tokenHash, reference)).toMatchObject({ state: "waiting" });
+    expect(await getCheckoutStatus(db, { tokenHash: link.tokenHash }, reference)).toMatchObject({ state: "waiting" });
     await deliver(completed);
-    expect(await getCheckoutStatus(db, link.tokenHash, reference)).toMatchObject({ state: "waiting" });
+    expect(await getCheckoutStatus(db, { tokenHash: link.tokenHash }, reference)).toMatchObject({ state: "waiting" });
     expect(await groupsOf(studentId)).toEqual([]);
 
     expect(await deliver(paid)).toEqual(["processed"]);
@@ -267,7 +268,7 @@ describe("paying", () => {
     const first = await checkOut(link, details);
     await deliver(...stripe.expire(first.reference));
     expect(await paymentRow(first.paymentId)).toMatchObject({ status: "EXPIRED" });
-    expect(await getCheckoutStatus(db, link.tokenHash, first.reference)).toMatchObject({ state: "notPaid" });
+    expect(await getCheckoutStatus(db, { tokenHash: link.tokenHash }, first.reference)).toMatchObject({ state: "notPaid" });
     expect(await linkRow(link.id)).toMatchObject({ status: "OPENED" });
 
     const second = await checkOut(link, details);
@@ -322,7 +323,7 @@ describe("payments that cannot give a place", () => {
     // The link belongs to whoever paid first, with that person's details.
     const { name } = await studentRow(winner.studentId);
     expect(await linkRow(link.id)).toMatchObject({ status: "PAID", studentId: winner.studentId, confirmedName: name });
-    expect(await getCheckoutStatus(db, link.tokenHash, loser.reference)).toMatchObject({ state: "review" });
+    expect(await getCheckoutStatus(db, { tokenHash: link.tokenHash }, loser.reference)).toMatchObject({ state: "review" });
   });
 
   it("closes the other checkouts as soon as one is paid", async () => {
@@ -402,16 +403,16 @@ describe("payments that cannot give a place", () => {
 describe("what the student sees after paying", () => {
   it("shows the WhatsApp invite only to the browser that paid, while the student is in the group", async () => {
     const { link, reference, studentId } = await enrolled();
-    expect(await getCheckoutStatus(db, link.tokenHash, reference)).toMatchObject({
+    expect(await getCheckoutStatus(db, { tokenHash: link.tokenHash }, reference)).toMatchObject({
       state: "confirmed",
       groupName: "Group",
       whatsappInviteUrl: "https://chat.whatsapp.com/abc",
     });
-    expect(await getCheckoutStatus(db, link.tokenHash, "cs_test_guess")).toBeNull();
-    expect(await getCheckoutStatus(db, (await newLink()).tokenHash, reference)).toBeNull();
+    expect(await getCheckoutStatus(db, { tokenHash: link.tokenHash }, "cs_test_guess")).toBeNull();
+    expect(await getCheckoutStatus(db, { tokenHash: (await newLink()).tokenHash }, reference)).toBeNull();
     expect(JSON.stringify(await getJoinPage(db, link.tokenHash))).not.toContain("whatsapp");
     await db.groupMembership.updateMany({ where: { studentId }, data: { leftAt: new Date() } });
-    expect(await getCheckoutStatus(db, link.tokenHash, reference)).toMatchObject({ whatsappInviteUrl: null });
+    expect(await getCheckoutStatus(db, { tokenHash: link.tokenHash }, reference)).toMatchObject({ whatsappInviteUrl: null });
   });
 
   it("fills in the form again only for the browser that opened the checkout", async () => {

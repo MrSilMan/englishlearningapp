@@ -1,7 +1,8 @@
 {
   "home": {
     "description": "Aulas de inglês em grupo para quem fala português.",
-    "intro": "Aulas de inglês em grupo. Para se inscrever, abra o link pessoal que recebeu pelo WhatsApp."
+    "intro": "Aulas de inglês em grupo. Para se inscrever, abra o link pessoal que recebeu pelo WhatsApp.",
+    "account": "Já é aluno? Abra a sua página"
   },
   "notFound": {
     "title": "Página não encontrada",
@@ -95,7 +96,8 @@
     "groupFull": "O grupo deste link está cheio.",
     "planUnavailable": "O plano deste link já não está ativo.",
     "cannotContinue": "Não foi possível continuar com estes dados. Continue a conversa no WhatsApp para resolvermos.",
-    "methodUnavailable": "Essa forma de pagamento já não está disponível. Escolha outra."
+    "methodUnavailable": "Essa forma de pagamento já não está disponível. Escolha outra.",
+    "nothingToPay": "Não há nada por pagar neste momento. Se acabou de pagar, atualize a página dentro de alguns minutos."
   },
   "status": {
     "student": {
@@ -393,29 +395,6 @@
       "TL": "hora de Timor-Leste"
     },
     "submitAndPay": "Continuar para o pagamento",
-    "renews": {
-      "MONTH": "O cartão é cobrado automaticamente todos os meses, até cancelar.",
-      "QUARTER": "O cartão é cobrado automaticamente de três em três meses, até cancelar.",
-      "YEAR": "O cartão é cobrado automaticamente todos os anos, até cancelar."
-    },
-    "method": "Forma de pagamento",
-    "pixAutomatic": "Pix Automático",
-    "renewsPix": {
-      "MONTH": "O Pix é cobrado automaticamente todos os meses, até cancelar.",
-      "QUARTER": "O Pix é cobrado automaticamente de três em três meses, até cancelar.",
-      "YEAR": "O Pix é cobrado automaticamente todos os anos, até cancelar."
-    },
-    "paysOnce": {
-      "MONTH": "Paga agora um mês. Antes de terminar, recebe pelo WhatsApp um link para renovar.",
-      "QUARTER": "Paga agora três meses. Antes de terminarem, recebe pelo WhatsApp um link para renovar.",
-      "YEAR": "Paga agora um ano. Antes de terminar, recebe pelo WhatsApp um link para renovar."
-    },
-    "iof": {
-      "student": "O seu banco pode acrescentar o IOF, um imposto sobre pagamentos ao exterior. Esse imposto é pago por si.",
-      "business": "O preço já inclui o IOF, um imposto sobre pagamentos ao exterior. Não paga nada a mais."
-    },
-    "approveInApp": "Recebe um pedido na aplicação Multicaixa Express e aprova-o no telemóvel.",
-    "payerPhone": "Número do Multicaixa Express",
     "payerPhoneHelp": "Deixe em branco se for o telefone indicado acima."
   },
   "checkout": {
@@ -432,7 +411,7 @@
     "reviewTitle": "Recebemos o seu pagamento",
     "reviewText": "Não foi possível concluir a inscrição automaticamente, e não haverá mais cobranças. Continue a conversa no WhatsApp para combinarmos a solução ou o reembolso.",
     "notPaidTitle": "O pagamento não foi concluído",
-    "notPaidText": "Nada foi cobrado. Pode tentar novamente com o mesmo link.",
+    "notPaidText": "Nada foi cobrado. Pode tentar novamente.",
     "tryAgain": "Tentar novamente",
     "waitingPixTitle": "À espera do pagamento",
     "waitingPixText": "Assim que o banco confirmar o Pix, esta página atualiza-se sozinha.",
@@ -440,14 +419,136 @@
     "approveText": "Abra a aplicação Multicaixa Express e aprove o pagamento de {amount} até às {time}. Depois, esta página atualiza-se sozinha.",
     "changeMethod": "Mudar o número ou a forma de pagamento",
     "rejectedTitle": "O pagamento foi recusado",
-    "rejectedText": "O pedido foi recusado na aplicação e nada foi cobrado. Pode tentar novamente com o mesmo link.",
+    "rejectedText": "O pedido foi recusado na aplicação e nada foi cobrado. Pode tentar novamente.",
     "timedOutTitle": "O tempo para pagar terminou",
-    "timedOutText": "Nada foi cobrado. Pode tentar novamente com o mesmo link."
+    "timedOutText": "Nada foi cobrado. Pode tentar novamente.",
+    "renewedTitle": "Renovação confirmada",
+    "renewedText": "Recebemos o seu pagamento. Continua no grupo {group}.",
+    "reviewRenewalText": "Não foi possível aplicar este pagamento automaticamente. Continue a conversa no WhatsApp para combinarmos a solução ou o reembolso.",
+    "accountHelp": "Na sua página de aluno pode ver os pagamentos, renovar ou cancelar.",
+    "openAccount": "Abrir a minha página"
   },
   "pagination": {
     "label": "Páginas",
     "page": "Página {page} de {pages}",
     "previous": "Anterior",
     "next": "Seguinte"
+  },
+  "payment": {
+    "method": "Forma de pagamento",
+    "pixAutomatic": "Pix Automático",
+    "renews": {
+      "MONTH": "O cartão é cobrado automaticamente todos os meses, até cancelar.",
+      "QUARTER": "O cartão é cobrado automaticamente de três em três meses, até cancelar.",
+      "YEAR": "O cartão é cobrado automaticamente todos os anos, até cancelar."
+    },
+    "renewsPix": {
+      "MONTH": "O Pix é cobrado automaticamente todos os meses, até cancelar.",
+      "QUARTER": "O Pix é cobrado automaticamente de três em três meses, até cancelar.",
+      "YEAR": "O Pix é cobrado automaticamente todos os anos, até cancelar."
+    },
+    "paysOnce": {
+      "MONTH": "Paga agora um mês. Antes de terminar, recebe pelo WhatsApp um link para renovar.",
+      "QUARTER": "Paga agora três meses. Antes de terminarem, recebe pelo WhatsApp um link para renovar.",
+      "YEAR": "Paga agora um ano. Antes de terminar, recebe pelo WhatsApp um link para renovar."
+    },
+    "iof": {
+      "student": "O seu banco pode acrescentar o IOF, um imposto sobre pagamentos ao exterior. Esse imposto é pago por si.",
+      "business": "O preço já inclui o IOF, um imposto sobre pagamentos ao exterior. Não paga nada a mais."
+    },
+    "approveInApp": "Recebe um pedido na aplicação Multicaixa Express e aprova-o no telemóvel.",
+    "payerPhone": "Número do Multicaixa Express"
+  },
+  "renew": {
+    "title": "Renovar",
+    "heading": "Renovar a subscrição",
+    "group": "Grupo",
+    "plan": "Plano",
+    "price": "Preço",
+    "due": "Pago até",
+    "paidUntil": "Se pagar hoje, fica pago até",
+    "payerPhoneHelp": "Deixe em branco para usar o telefone da sua inscrição.",
+    "noMethod": "De momento não é possível pagar online. Continue a conversa no WhatsApp para renovar.",
+    "paidTitle": "Esta renovação já está paga",
+    "paidText": "Não precisa de fazer mais nada.",
+    "closedTitle": "Este link já não é válido",
+    "closedText": "A subscrição terminou ou este link expirou. Continue a conversa no WhatsApp para voltar às aulas.",
+    "replacedText": "Pode ter sido substituído por outro mais recente. Procure-o na conversa do WhatsApp ou peça um novo.",
+    "tooEarlyTitle": "Não há nada para renovar",
+    "tooEarlyText": "Pode renovar a partir de 5 dias antes do vencimento."
+  },
+  "access": {
+    "title": "Página do aluno",
+    "intro": "Escreva o email da sua inscrição. Enviamos um link para abrir a sua página, sem palavra-passe.",
+    "email": "Email",
+    "submit": "Enviar link",
+    "submitting": "A enviar…",
+    "sentTitle": "Veja o seu email",
+    "sentText": "Se {email} for o email da sua inscrição, vai receber um link dentro de poucos minutos. O link funciona uma vez, durante {minutes} minutos.",
+    "sentHelp": "Não chegou? Veja no spam ou confirme se foi este o email que usou. Se mudou de email, avise na conversa do WhatsApp.",
+    "another": "Usar outro email",
+    "unavailableText": "De momento não é possível abrir a página do aluno. Continue a conversa no WhatsApp.",
+    "enterTitle": "Abrir a sua página",
+    "enterText": "Por segurança, este link funciona uma só vez.",
+    "enter": "Entrar",
+    "entering": "A entrar…",
+    "closedTitle": "Este link já não funciona",
+    "closedText": "Cada link funciona uma vez, durante {minutes} minutos. Peça outro para entrar.",
+    "requestAnother": "Pedir outro link"
+  },
+  "account": {
+    "greeting": "Olá, {name}",
+    "signOut": "Sair",
+    "subscriptions": "Subscrições",
+    "noSubscriptions": "Ainda não tem subscrições.",
+    "price": "Preço",
+    "nextCharge": "Próxima cobrança automática",
+    "nextDue": "Próximo vencimento",
+    "endsOn": "Termina em",
+    "endedOn": "Terminou em",
+    "overdueSince": "Em atraso desde",
+    "confirming": "Estamos a confirmar o seu pagamento. Pode demorar alguns dias. Não volte a pagar.",
+    "canceledNote": "Cancelou esta subscrição. Pode ir às aulas até à data indicada.",
+    "canceledRenewNote": "Mudou de ideias? Se renovar, continua no grupo.",
+    "overdueNote": "Pague para não perder o lugar no grupo.",
+    "renewNote": "Já pode pagar o próximo período. Os dias que faltam não se perdem.",
+    "renew": "Renovar",
+    "payNow": "Pagar agora",
+    "opening": "A abrir…",
+    "whatsapp": "Abrir o grupo do WhatsApp",
+    "cancel": "Cancelar subscrição",
+    "cancelTitle": "Cancelar esta subscrição?",
+    "cancelText": "Pode ir às aulas até {date}. Depois sai do grupo. O que já pagou não é reembolsado.",
+    "cancelAutomaticText": "Não volta a ser cobrado. Pode ir às aulas até {date} e depois sai do grupo. O que já pagou não é reembolsado.",
+    "cancelNowText": "O período pago já terminou, por isso sai do grupo agora. Para voltar, precisa de um novo link de inscrição.",
+    "payments": "Pagamentos",
+    "noPayments": "Ainda não há pagamentos.",
+    "keep": "Manter subscrição"
+  },
+  "accessEmail": {
+    "subject": "O seu link para entrar na NewFluent",
+    "greeting": "Olá, {name}!",
+    "text": "Use este link para abrir a sua página de aluno:",
+    "button": "Abrir a minha página",
+    "expiry": "O link funciona uma vez, durante {minutes} minutos.",
+    "ignore": "Se não pediu este email, ignore-o. Ninguém entra na sua página sem este link."
+  },
+  "renewals": {
+    "title": "{count, plural, one {# renovação por pagar} other {# renovações por pagar}}",
+    "text": "Alunos que pagam cada período. Envie o link pelo WhatsApp antes do vencimento.",
+    "due": "Vence em {date}",
+    "overdueSince": "Venceu em {date}",
+    "overdue": "Em atraso",
+    "state": {
+      "toSend": "Por enviar",
+      "created": "Link criado",
+      "opened": "Aberto pelo aluno",
+      "processing": "Pagamento em confirmação"
+    },
+    "create": "Criar link",
+    "replace": "Criar outro link",
+    "creating": "A criar…",
+    "replaceHelp": "O link anterior deixou de funcionar.",
+    "message": "Olá, {name}! A sua subscrição do grupo {group} na NewFluent {isOverdue, select, yes {terminou} other {termina}} em {date}. Para continuar, renove por {amount} neste link:\n\n{url}\n\nO link é pessoal."
   }
 }

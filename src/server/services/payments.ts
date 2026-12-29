@@ -5,7 +5,8 @@ import { lockGroups, lockLink, lockStudents } from "@/server/db/locks";
 import { logger } from "@/server/logging/logger";
 import type { PaymentNotice } from "@/server/payments/provider";
 import { recordAudit } from "./audit";
-import { firstPeriod } from "./periods";
+import { getBillingPolicy } from "./billing-policy";
+import { firstPeriod, renewalPeriod } from "./periods";
 
 type Notice<Kind extends PaymentNotice["kind"]> = Extract<PaymentNotice, { kind: Kind }>;
 
@@ -82,20 +83,11 @@ async function applyPaid(tx: DbOrTx, provider: PaymentProviderId, notice: Notice
 
   if (saved && isSettled(saved)) {
     // Repeated message: nothing to save, but the work after it may not have finished last time.
+  } else if (!isSettled(first) && link?.type === "RENEWAL") {
+    await applyManualRenewal(tx, notice, first, link);
   } else if (!isSettled(first) && (notice.isFirst || subscription.currentPeriodStart === null)) {
     const reason = await findEnrolmentProblem(tx, { notice, first, group, student });
-    await tx.payment.update({
-      where: { id: first.id },
-      data: {
-        status: "SUCCEEDED",
-        providerPaymentId: notice.providerPaymentId,
-        amount: notice.amount || first.amount,
-        currency: notice.currency,
-        paidAt: notice.paidAt,
-        failureCode: null,
-        reviewReason: reason,
-      },
-    });
+    await savePaid(tx, notice, first, reason);
     if (reason) {
       if (subscription.status === "PENDING") {
         await tx.subscription.update({
@@ -124,8 +116,24 @@ async function applyPaid(tx: DbOrTx, provider: PaymentProviderId, notice: Notice
   return isUsedUp ? { closeCheckouts: { paymentLinkId: link.id } } : {};
 }
 
+/** Marks the payment that opened the checkout as paid. */
+async function savePaid(tx: DbOrTx, notice: Notice<"paid">, first: FirstPayment, reviewReason: ReviewReason | null) {
+  await tx.payment.update({
+    where: { id: first.id },
+    data: {
+      status: "SUCCEEDED",
+      providerPaymentId: notice.providerPaymentId,
+      amount: notice.amount || first.amount,
+      currency: notice.currency,
+      paidAt: notice.paidAt,
+      failureCode: null,
+      reviewReason,
+    },
+  });
+}
+
 const firstPaymentInclude = {
-  subscription: { include: { plan: { select: { interval: true } } } },
+  subscription: { include: { plan: { select: { interval: true } }, student: { select: { timeZone: true } } } },
   paymentLink: true,
 } satisfies Prisma.PaymentInclude;
 type FirstPayment = Prisma.PaymentGetPayload<{ include: typeof firstPaymentInclude }>;
@@ -229,6 +237,47 @@ async function enrol(tx: DbOrTx, notice: Notice<"paid">, { subscription, payment
   logger.info("Subscription activated", { subscriptionId, studentId, groupId, paymentId: payment.id });
 }
 
+/** One more period, paid through a renewal link. */
+async function applyManualRenewal(tx: DbOrTx, notice: Notice<"paid">, first: FirstPayment, link: { id: string; status: string }) {
+  const { subscription } = first;
+  const { id: subscriptionId, currentPeriodEnd } = subscription;
+  const isLive = subscription.status === "ACTIVE" || subscription.status === "PAST_DUE";
+  const reason = ((): ReviewReason | null => {
+    if (link.status === "PAID") return "DUPLICATE_PAYMENT";
+    if (!isLive || !currentPeriodEnd) return "SUBSCRIPTION_ENDED";
+    return notice.amount !== first.amount || notice.currency !== first.currency ? "AMOUNT_MISMATCH" : null;
+  })();
+  await savePaid(tx, notice, first, reason);
+  if (reason) await reportProblem(tx, first.id, reason);
+  // A different amount is only a question for the manager: the student keeps the place.
+  if (!currentPeriodEnd || (reason && reason !== "AMOUNT_MISMATCH")) return;
+
+  const { billingAnchorDay, plan, student } = subscription;
+  const current = { currentEnd: currentPeriodEnd, anchorDay: billingAnchorDay, interval: plan.interval, timeZone: student.timeZone };
+  const { start, end, anchorDay } = renewalPeriod(current, notice.paidAt, getBillingPolicy().graceDays);
+  await tx.subscription.update({
+    where: { id: subscriptionId },
+    data: {
+      status: "ACTIVE",
+      currentPeriodStart: start,
+      currentPeriodEnd: end,
+      billingAnchorDay: anchorDay,
+      // Someone who cancelled and then pays wants to stay.
+      cancelAtPeriodEnd: false,
+    },
+  });
+  await tx.paymentLink.update({ where: { id: link.id }, data: { status: "PAID", usedAt: notice.paidAt } });
+  await recordAudit(tx, {
+    actorId: null,
+    action: "subscription.renewed",
+    entity: "Subscription",
+    entityId: subscriptionId,
+    metadata: { paymentId: first.id, linkId: link.id },
+  });
+  logger.info("Subscription renewed", { subscriptionId, paymentId: first.id });
+}
+
+/** A period the provider charged by itself, or an extra charge that belongs to nothing. */
 async function applyRenewal(
   tx: DbOrTx,
   notice: Notice<"paid">,
@@ -340,13 +389,17 @@ async function applySubscriptionChange(tx: DbOrTx, notice: Notice<"subscriptionC
 }
 
 /** Ends a subscription, and the student's place in the group with it. Lock the student first. */
-async function endSubscription(
+export async function endSubscription(
   tx: DbOrTx,
   { id, studentId, groupId }: { id: string; studentId: string; groupId: string },
   status: Extract<SubscriptionStatus, "CANCELED" | "EXPIRED">,
   endedAt: Date,
 ): Promise<void> {
   await tx.subscription.update({ where: { id }, data: { status, canceledAt: endedAt } });
+  await tx.paymentLink.updateMany({
+    where: { subscriptionId: id, type: "RENEWAL", status: { in: ["PENDING", "OPENED"] } },
+    data: { status: "EXPIRED" },
+  });
   const others = await tx.subscription.findMany({
     where: { studentId, status: { in: ["ACTIVE", "PAST_DUE"] } },
     select: { groupId: true },

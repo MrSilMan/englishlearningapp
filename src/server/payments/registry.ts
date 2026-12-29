@@ -45,15 +45,26 @@ export function findProvider(providers: Providers, id: PaymentProviderId): Payme
   return providers.find((provider) => provider.id === id);
 }
 
+export type MethodOption = { provider: PaymentProvider; support: MethodSupport };
+
 /** The ways a student can pay, best first. Empty when nothing is set up for that country and currency. */
-export function findMethods(
-  providers: Providers,
-  country: CountryCode,
-  currency: string,
-): { provider: PaymentProvider; support: MethodSupport }[] {
-  return providers.flatMap((provider) =>
+export function findMethods(providers: Providers, country: CountryCode, currency: string): MethodOption[] {
+  const options = providers.flatMap((provider) =>
     provider.methods
       .filter((support) => support.countries.includes(country) && support.currencies.includes(currency))
+      .map((support) => ({ provider, support })),
+  );
+  return options.filter(({ support }, index) => index === options.findIndex((other) => other.support.method === support.method));
+}
+
+/**
+ * The ways to pay one more period. A method that renews by itself is left out: it would start a new
+ * period today, and the student would lose the days already paid.
+ */
+export function findRenewalMethods(providers: Providers, currency: string): MethodOption[] {
+  return providers.flatMap((provider) =>
+    provider.methods
+      .filter((support) => support.renewalMode === "MANUAL" && support.currencies.includes(currency))
       .map((support) => ({ provider, support })),
   );
 }

@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { Field } from "@/components/form/field";
 import { FormError } from "@/components/form/form-error";
 import { useFormAction } from "@/components/form/use-form-action";
+import { PaymentChoice, type MethodOption } from "@/components/student/payment-choice";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -19,7 +20,6 @@ import {
   type CountryCode,
 } from "@/config/markets";
 import type { PaymentMethod } from "@/generated/prisma/enums";
-import { MethodChoice, type MethodOption } from "./method-choice";
 import type { JoinFormState } from "./actions";
 
 type CountryOption = {
@@ -164,11 +164,14 @@ export function JoinForm({ action, group, planName, countries, groupClock, defau
             />
           )}
         </Field>
-        {method && <MethodChoice options={methods} value={method.method} onChange={setChosenMethod} />}
-        {method?.needsPhone && (
-          <Field name="payerPhone" label={t("payerPhone")} help={t("payerPhoneHelp")} error={errors.payerPhone}>
-            {(control) => <Input {...control} type="tel" inputMode="tel" autoComplete="off" className="h-11 bg-background" />}
-          </Field>
+        {method && (
+          <PaymentChoice
+            options={methods}
+            value={method}
+            onChange={(option) => setChosenMethod(option.method)}
+            phoneHelp={t("payerPhoneHelp")}
+            phoneError={errors.payerPhone}
+          />
         )}
         <Button type="submit" size="lg" className="h-12 text-base" disabled={pending}>
           {pending ? t("submitting") : t(method ? "submitAndPay" : "submit")}

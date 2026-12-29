@@ -28,7 +28,8 @@ export type CheckoutInput = {
   currency: string;
   interval: PlanInterval;
   description: string;
-  email: string;
+  /** Fills in the provider's page. Null when whoever is paying has not shown who they are. */
+  email: string | null;
   /** For methods approved in a phone app, in E.164. Sent to the provider and never saved. */
   payerPhone: string | null;
   locale: Locale;
@@ -96,6 +97,10 @@ export interface PaymentProvider {
    * Returns null while there is nothing new.
    */
   checkPayment(reference: string): Promise<PaymentNotice | null>;
+  /** Stops future charges. What is already paid keeps working until its end. Safe to repeat. */
+  stopRenewing(providerSubscriptionId: string): Promise<void>;
+  /** A page where the student can pay a charge that was refused, or null when nothing is owed. */
+  getOverduePage(providerSubscriptionId: string): Promise<string | null>;
   /** Ends a renewal now, without a refund. Safe to repeat. */
   cancelSubscription(reference: string): Promise<void>;
   /** Returns null when the signature is wrong. `event` is null for messages this app does not use. */

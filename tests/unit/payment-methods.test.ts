@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseEnv } from "@/config/env";
 import { COUNTRY_CODES, MARKETS, type CountryCode } from "@/config/markets";
 import { createMulticaixaMock } from "@/server/payments/multicaixa-mock";
-import { createProviders, findMethods } from "@/server/payments/registry";
+import { createProviders, findMethods, findRenewalMethods } from "@/server/payments/registry";
 import { paymentChoiceSchema } from "@/server/services/checkout";
 
 const env = (changes: Record<string, string> = {}) =>
@@ -49,6 +49,16 @@ describe("payment methods", () => {
 
   it("renews Pix by itself only with Pix Automático", () => {
     expect(methodsIn("BR", { PIX_ENABLED: "true", PIX_AUTOMATIC_ENABLED: "true" })).toEqual([CARD, "STRIPE PIX AUTOMATIC"]);
+  });
+
+  it("renews only with methods that charge one period at a time", () => {
+    const renewWith = (currency: string, changes = {}) =>
+      findRenewalMethods(createProviders(env({ ...everything, ...changes })), currency).map(({ support }) => [support.method, support.renewalMode]);
+    expect(renewWith("AOA")).toEqual([["MULTICAIXA_EXPRESS", "MANUAL"]]);
+    expect(renewWith("BRL")).toEqual([["PIX", "MANUAL"]]);
+    // Students who started before Pix Automático was turned on can still renew.
+    expect(renewWith("BRL", { PIX_AUTOMATIC_ENABLED: "true" })).toEqual([["PIX", "MANUAL"]]);
+    expect(renewWith("EUR")).toEqual([]);
   });
 
   it("can turn each method off", () => {

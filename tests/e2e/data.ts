@@ -1,7 +1,8 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { Client } from "pg";
 import { createToken } from "@/server/links/token";
-import { E2E_REDIS_INDEX, testEnv } from "../test-database";
+import { linkIn, type ReceivedEmail } from "../fake-smtp/fake-smtp";
+import { E2E_REDIS_INDEX, fakeSmtpPort, testEnv } from "../test-database";
 
 async function run<T>(work: (client: Client) => Promise<T>): Promise<T> {
   const client = new Client({ connectionString: testEnv("e2e", E2E_REDIS_INDEX).DATABASE_URL });
@@ -68,4 +69,57 @@ export async function addLink(groupId: string): Promise<string> {
     ),
   );
   return `/join/${token}`;
+}
+
+type Subscriber = { country?: "AO" | "BR"; daysLeft: number; status?: "ACTIVE" | "PAST_DUE"; whatsapp?: string };
+
+/** A student who pays each period, with an email address of their own. Leaves the renewal link to the caller. */
+export async function addSubscriber(name: string, { country = "BR", daysLeft, status = "ACTIVE", whatsapp }: Subscriber) {
+  const { groupId, groupName, students } = await addGroupWithStudents([name], { whatsapp });
+  const student = students[0]!;
+  const email = `${student.id}@example.com`;
+  const subscriptionId = randomUUID();
+  const [locale, timeZone, amount, currency] =
+    country === "BR" ? ["pt-BR", "America/Sao_Paulo", 12_000, "BRL"] : ["pt-PT", "Africa/Luanda", 2_000_000, "AOA"];
+  await run(async (client) => {
+    await client.query(`UPDATE "Student" SET "email" = $2, "country" = $3, "locale" = $4, "timeZone" = $5 WHERE "id" = $1`, [
+      student.id,
+      email,
+      country,
+      locale,
+      timeZone,
+    ]);
+    await client.query(
+      `INSERT INTO "Subscription" ("id", "studentId", "groupId", "planId", "amount", "currency", "renewalMode", "status",
+         "currentPeriodStart", "currentPeriodEnd", "updatedAt")
+       SELECT $1, $2, $3, "id", $4, $5, 'MANUAL', $6::"SubscriptionStatus",
+         now() - interval '27 days', now() + $7 * interval '1 day', now()
+       FROM "Plan" WHERE "name" = 'Plano mensal' LIMIT 1`,
+      [subscriptionId, student.id, groupId, amount, currency, status, daysLeft],
+    );
+  });
+  return { ...student, email, groupName, subscriptionId };
+}
+
+/** What the worker's hourly job creates. */
+export async function addRenewalLink(subscriptionId: string): Promise<void> {
+  await run((client) =>
+    client.query(
+      `INSERT INTO "PaymentLink" ("id", "type", "groupId", "planId", "studentId", "subscriptionId", "renewalForEnd", "expiresAt", "updatedAt")
+       SELECT $1, 'RENEWAL', "groupId", "planId", "studentId", "id", "currentPeriodEnd", "currentPeriodEnd" + interval '30 days', now()
+       FROM "Subscription" WHERE "id" = $2`,
+      [randomUUID(), subscriptionId],
+    ),
+  );
+}
+
+/** Waits for the worker to send an email, and returns the link in it. */
+export async function linkFromEmail(to: string, count = 1): Promise<string> {
+  const inbox = `http://127.0.0.1:${fakeSmtpPort(E2E_REDIS_INDEX) + 1}/?to=${encodeURIComponent(to)}`;
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const emails = (await (await fetch(inbox)).json()) as ReceivedEmail[];
+    if (emails.length >= count) return linkIn(emails.at(-1)!);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  throw new Error("The email did not arrive");
 }

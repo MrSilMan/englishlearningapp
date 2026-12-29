@@ -64,7 +64,7 @@ describe("one-time Pix", () => {
     const paidAt = new Date("2027-02-01T02:30:00Z");
     await deliver(stripe.useCode(reference, { paidAt }));
     expect(await paymentRow(paymentId)).toMatchObject({ status: "PROCESSING" });
-    expect(await getCheckoutStatus(db, link.tokenHash, reference)).toMatchObject({ state: "waiting", method: "PIX", amount: 12_000 });
+    expect(await getCheckoutStatus(db, { tokenHash: link.tokenHash }, reference)).toMatchObject({ state: "waiting", method: "PIX", amount: 12_000 });
     expect(await groupsOf(studentId)).toEqual([]);
 
     const settled = stripe.settle(reference, true);
@@ -95,7 +95,7 @@ describe("one-time Pix", () => {
     // The messages arrive in the wrong order.
     await deliver(expired, completed);
     expect(await paymentRow(first.paymentId)).toMatchObject({ status: "EXPIRED" });
-    expect(await getCheckoutStatus(db, link.tokenHash, first.reference)).toMatchObject({ state: "notPaid", reason: "timedOut" });
+    expect(await getCheckoutStatus(db, { tokenHash: link.tokenHash }, first.reference)).toMatchObject({ state: "notPaid", reason: "timedOut" });
     expect(await linkRow(link.id)).toMatchObject({ status: "OPENED" });
 
     const second = await payWithPix(link, details);

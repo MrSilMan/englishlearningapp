@@ -4,6 +4,7 @@ node_modules
 .next
 dist
 coverage
+.emails
 tests
 playwright.config.ts
 vitest.config.ts

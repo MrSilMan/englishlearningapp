@@ -7,6 +7,9 @@ import { FAKE_STRIPE_KEY, FAKE_WEBHOOK_SECRET } from "./fake-stripe/fake-stripe"
 export const fakeStripePort = (redisIndex: number) => 12120 + redisIndex;
 export const E2E_REDIS_INDEX = 2;
 
+/** The browser tests also read the emails, on the port after this one. */
+export const fakeSmtpPort = (redisIndex: number) => 12140 + 2 * redisIndex;
+
 /** Integration tests run in several workers at once, so each one has its own database and Redis index. */
 export const integrationEnv = (worker: number) => testEnv(`test_${worker}`, 10 + worker);
 
@@ -34,6 +37,10 @@ export function testEnv(suffix: string, redisIndex: number): Record<string, stri
     PIX_ENABLED: "true",
     PIX_AUTOMATIC_ENABLED: "false",
     PIX_IOF_PAID_BY: "student",
+    RENEWAL_GRACE_DAYS: "3",
+    OVERDUE_EXPIRY_DAYS: "30",
+    SMTP_URL: `smtp://127.0.0.1:${fakeSmtpPort(redisIndex)}`,
+    EMAIL_FROM: "NewFluent <ola@example.com>",
     // The browser tests run the production build, which refuses the mock.
     MULTICAIXA_PROVIDER: "",
   };

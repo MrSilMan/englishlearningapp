@@ -39,6 +39,7 @@ export type ActionError =
   | "rateLimited"
   | "priceUnavailable"
   | "methodUnavailable"
+  | "nothingToPay"
   | "planPriceMissing"
   | "groupUnavailable"
   | "groupFull"

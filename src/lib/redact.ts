@@ -2,13 +2,13 @@ const REDACTED = "[REDACTED]";
 const MAX_DEPTH = 8;
 
 const SENSITIVE_KEY =
-  /(pass(word|wd)|secret|token|authorization|cookie|api[-_]?key|signature|dsn|phone|telefone|msisdn|e-?mail|database_?url|redis_?url)/i;
+  /(pass(word|wd)|secret|token|authorization|cookie|api[-_]?key|signature|dsn|phone|telefone|msisdn|e-?mail|database_?url|redis_?url|smtp_?url)/i;
 
 const PATTERNS: ReadonlyArray<[RegExp, string]> = [
   // Credentials inside connection strings
   [/\b([a-z][a-z0-9+.-]*:\/\/)[^\s/@]*:[^\s/@]*@/gi, `$1${REDACTED}@`],
-  // Personal links: /join/<token>, /conta/acesso/<token>
-  [/(\/(?:join|conta\/acesso)\/)[^\s/?#"']+/gi, `$1${REDACTED}`],
+  // Personal links: /join/<token>, /renovar/<token>, /conta/acesso/<token>
+  [/(\/(?:join|renovar|conta\/acesso)\/)[^\s/?#"']+/gi, `$1${REDACTED}`],
   [/([?&](?:token|code|key|signature|q)=)[^\s&#"']+/gi, `$1${REDACTED}`],
   [/\bBearer\s+[\w.~+/=-]+/gi, `Bearer ${REDACTED}`],
   [/\b(?:sk|rk|whsec)_[A-Za-z0-9_]+/g, REDACTED],

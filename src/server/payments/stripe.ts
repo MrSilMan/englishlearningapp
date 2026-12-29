@@ -51,7 +51,10 @@ export function createStripeProvider(options: StripeOptions): PaymentProvider {
     });
   }
   if (pix) {
-    methods.push({ ...shared, method: "PIX", countries: ["BR"], currencies: ["BRL"], renewalMode: pix, iof: pixIof });
+    const support = { ...shared, method: "PIX", countries: ["BR"], currencies: ["BRL"], iof: pixIof } as const;
+    methods.push({ ...support, renewalMode: pix });
+    // Students who started before Pix Automático was turned on keep paying each period.
+    if (pix === "AUTOMATIC") methods.push({ ...support, renewalMode: "MANUAL" });
   }
 
   function pixOptions({ amount, interval, renewalMode }: CheckoutInput): MethodOptions {
@@ -91,7 +94,7 @@ export function createStripeProvider(options: StripeOptions): PaymentProvider {
           // The student pays the agreed amount in the agreed currency. Stripe must not convert it.
           adaptive_pricing: { enabled: false },
           // The email typed now. Reusing the Stripe customer could show a visitor someone else's details.
-          customer_email: input.email,
+          ...(input.email && { customer_email: input.email }),
           client_reference_id: paymentId,
           ...(renews ? { subscription_data: { metadata } } : { payment_intent_data: { metadata } }),
           locale: input.locale === "pt-BR" ? "pt-BR" : "pt",
@@ -136,6 +139,16 @@ export function createStripeProvider(options: StripeOptions): PaymentProvider {
       }
       const isOver = intent.status === "canceled" || intent.status === "requires_payment_method";
       return isOver ? { kind: "checkoutClosed", paymentId, status: "EXPIRED" } : null;
+    },
+
+    async stopRenewing(reference) {
+      await stripe.subscriptions.update(reference, { cancel_at_period_end: true });
+    },
+
+    async getOverduePage(reference) {
+      const { latest_invoice: invoice } = await stripe.subscriptions.retrieve(reference, { expand: ["latest_invoice"] });
+      if (!invoice || typeof invoice === "string" || invoice.status !== "open") return null;
+      return invoice.hosted_invoice_url ?? null;
     },
 
     async cancelSubscription(reference) {

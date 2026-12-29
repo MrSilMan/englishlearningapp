@@ -7,7 +7,7 @@ const withNextIntl = createNextIntlPlugin();
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "X-Frame-Options", value: "DENY" },
-  // Join links carry a secret token in the path, so never leak it as a referrer.
+  // Personal links carry a secret token in the path, so never leak it as a referrer.
   { key: "Referrer-Policy", value: "no-referrer" },
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
   { key: "Content-Security-Policy", value: "frame-ancestors 'none'; base-uri 'self'; object-src 'none'" },
@@ -23,8 +23,8 @@ const nextConfig: NextConfig = {
   // Do not generate an AGENTS.md file in the project.
   agentRules: false,
   experimental: { agentUpgrade: false },
-  // Development only: keep personal data and join link tokens out of the terminal.
-  logging: { serverFunctions: false, incomingRequests: { ignore: [/^\/join\//] } },
+  // Development only: keep personal data and the tokens of personal links out of the terminal.
+  logging: { serverFunctions: false, incomingRequests: { ignore: [/^\/(join|renovar|conta\/acesso)\//] } },
   serverExternalPackages: ["winston", "pg", "ioredis", "bullmq"],
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];

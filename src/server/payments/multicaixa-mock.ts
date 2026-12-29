@@ -139,9 +139,9 @@ export function createMulticaixaMock({ redis, callbackUrl }: MockOptions): Multi
       return toNotice({ ...expired.request, ...expired.decision });
     },
 
-    cancelSubscription() {
-      return Promise.reject(new Error("Multicaixa Express payments do not renew by themselves"));
-    },
+    stopRenewing: neverRenews,
+    getOverduePage: neverRenews,
+    cancelSubscription: neverRenews,
 
     readWebhook(rawBody, headers) {
       const expected = Buffer.from(sign(rawBody));
@@ -156,6 +156,8 @@ export function createMulticaixaMock({ redis, callbackUrl }: MockOptions): Multi
     },
   };
 }
+
+const neverRenews = () => Promise.reject(new Error("Multicaixa Express payments do not renew by themselves"));
 
 const sign = (body: string) => createHmac("sha256", SIGNING_KEY).update(body).digest("hex");
 

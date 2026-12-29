@@ -164,6 +164,14 @@ export class FakeStripe {
     };
   }
 
+  /** The student pays a refused charge on Stripe's own page. */
+  payInvoice(invoiceId: string): FakeEvent[] {
+    const subscription = [...this.subscriptions.values()].find(({ latestInvoice }) => latestInvoice === invoiceId);
+    if (!subscription || subscription.status !== "past_due") throw new Error("Nothing to pay");
+    const { invoice, updated } = this.renew(subscription.id, { invoiceId });
+    return [invoice, updated];
+  }
+
   change(id: string, change: Partial<Subscription>): FakeEvent {
     const subscription = Object.assign(this.get(this.subscriptions, id), change);
     const ended = subscription.status === "canceled";
@@ -223,6 +231,7 @@ export class FakeStripe {
       id,
       object: "invoice",
       status: isPaid ? "paid" : "open",
+      hosted_invoice_url: `${this.origin}/invoice/${id}`,
       amount_due: subscription.amount,
       amount_paid: isPaid ? subscription.amount : 0,
       currency: subscription.currency,
@@ -276,6 +285,7 @@ export class FakeStripe {
     };
     try {
       if (url.pathname.startsWith("/pay/")) return await this.payPage(url.pathname.slice(5), request, response);
+      if (url.pathname.startsWith("/invoice/")) return await this.invoicePage(url.pathname.slice(9), request, response);
       if (request.headers.authorization !== `Bearer ${FAKE_STRIPE_KEY}`) {
         throw new ApiError(401, "invalid_request_error", "api_key_missing");
       }
@@ -316,7 +326,14 @@ export class FakeStripe {
         if (subscription.status === "canceled") throw new ApiError(404, "invalid_request_error", "resource_missing");
         await this.deliver([this.change(id, { status: "canceled", ended_at: seconds(), reason: "cancellation_requested" })]);
       }
-      return describeSubscription(subscription);
+      if (method === "POST") {
+        const cancel = new URLSearchParams(body).get("cancel_at_period_end");
+        if (subscription.status === "canceled" || cancel === null) throw new ApiError(400, "invalid_request_error", "parameter_invalid");
+        await this.deliver([this.change(id, { cancel_at_period_end: cancel === "true" })]);
+      }
+      const described = describeSubscription(subscription);
+      if (!url.searchParams.has("expand[0]")) return described;
+      return { ...described, latest_invoice: this.get(this.invoices, subscription.latestInvoice).body };
     }
     if (resource === "invoice_payments") {
       const byIntent = url.searchParams.get("payment[payment_intent]");
@@ -330,6 +347,15 @@ export class FakeStripe {
       return { object: "list", data, has_more: false, url: "/v1/invoice_payments" };
     }
     throw new ApiError(404, "invalid_request_error", "url_invalid");
+  }
+
+  /** Stands in for the page of an overdue charge. */
+  private async invoicePage(id: string, request: IncomingMessage, response: ServerResponse) {
+    const isPost = request.method === "POST";
+    if (isPost) await this.deliver(this.payInvoice(id));
+    response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(`<!doctype html>
+<html lang="pt"><meta name="viewport" content="width=device-width"><title>Fatura de teste</title>
+<h1>${isPost ? "Fatura paga" : "Fatura de teste"}</h1>${isPost ? "" : `<form method="post"><button>Pagar</button></form>`}</html>`);
   }
 
   /** Stands in for the page where the student types the card or sees the Pix code. */

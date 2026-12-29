@@ -3,12 +3,14 @@ import { COUNTRY_CODES, MARKETS, type CountryCode } from "@/config/markets";
 import { Prisma } from "@/generated/prisma/client";
 import { parsePhone } from "@/lib/phone";
 import { studentState, type StudentState } from "@/lib/student-state";
-import { fieldError, requiredText } from "@/lib/validation";
+import { emailSchema, fieldError, requiredText } from "@/lib/validation";
 import type { Db, DbOrTx } from "@/server/db/client";
 import { lockStudents } from "@/server/db/locks";
 import { logger } from "@/server/logging/logger";
-import { findProvider, type Providers } from "@/server/payments/registry";
+import type { Providers } from "@/server/payments/registry";
 import { recordAudit } from "./audit";
+import { revokeAccess } from "./student-access";
+import { findRenewingProvider } from "./student-account";
 
 export const STUDENTS_PER_PAGE = 25;
 
@@ -138,12 +140,7 @@ export const studentSchema = z
     name: requiredText(120),
     country: z.enum(COUNTRY_CODES),
     phone: z.string().trim().min(1, fieldError("required")).max(40, fieldError("phone")),
-    email: z
-      .string()
-      .trim()
-      .toLowerCase()
-      .min(1, fieldError("required"))
-      .pipe(z.email(fieldError("email")).max(254, fieldError("tooLong"))),
+    email: emailSchema,
   })
   .transform((student, context) => {
     const phone = parsePhone(student.phone, student.country);
@@ -167,6 +164,8 @@ export async function updateStudent(
       if (!current || current.status === "ANONYMISED") return "notFound";
       // The language and time zone follow the country.
       const { locale, timeZone } = MARKETS[input.country];
+      const { email } = await tx.student.findUniqueOrThrow({ where: { id }, select: { email: true } });
+      if (email !== input.email) await revokeAccess(tx, id);
       await tx.student.update({
         where: { id },
         data: { ...input, ...(current.country !== input.country ? { locale, timeZone } : {}) },
@@ -197,14 +196,14 @@ export async function deactivateStudent(
   const live = { studentId: id, status: { in: ["ACTIVE", "PAST_DUE"] } } satisfies Prisma.SubscriptionWhereInput;
   const automatic = await db.subscription.findMany({
     where: { ...live, renewalMode: "AUTOMATIC" },
-    select: { id: true, providerSubscriptionId: true, payments: { where: { paidAt: { not: null } }, select: { provider: true }, take: 1 } },
+    select: { id: true },
   });
   const stopped: string[] = [];
-  for (const { id: subscriptionId, providerSubscriptionId, payments } of automatic) {
-    const provider = payments[0] && findProvider(providers, payments[0].provider);
-    if (!provider || !providerSubscriptionId) return "automaticRenewal";
+  for (const { id: subscriptionId } of automatic) {
+    const renewing = await findRenewingProvider(db, providers, subscriptionId);
+    if (!renewing) return "automaticRenewal";
     try {
-      await provider.cancelSubscription(providerSubscriptionId);
+      await renewing.provider.cancelSubscription(renewing.reference);
     } catch (error) {
       logger.error("Could not cancel a renewal", { subscriptionId, error });
       return "automaticRenewal";

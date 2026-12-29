@@ -68,7 +68,7 @@ describe("Multicaixa Express", () => {
       currency: "AOA",
       status: "PENDING",
     });
-    const status = await getCheckoutStatus(db, link.tokenHash, reference);
+    const status = await getCheckoutStatus(db, { tokenHash: link.tokenHash }, reference);
     expect(status).toMatchObject({ state: "waiting", method: "MULTICAIXA_EXPRESS", amount: 2_000_000, currency: "AOA" });
 
     expect(await deliver(await mock.decide(reference, "approved"))).toBe("processed");
@@ -81,7 +81,7 @@ describe("Multicaixa Express", () => {
     expect(await studentRow(studentId)).toMatchObject({ status: "ACTIVE" });
     expect(await groupsOf(studentId)).toEqual([sale.groupId]);
     expect(await linkRow(link.id)).toMatchObject({ status: "PAID" });
-    expect(await getCheckoutStatus(db, link.tokenHash, reference)).toMatchObject({ state: "confirmed" });
+    expect(await getCheckoutStatus(db, { tokenHash: link.tokenHash }, reference)).toMatchObject({ state: "confirmed" });
   });
 
   it("explains a refusal and lets the student try again", async () => {
@@ -90,7 +90,7 @@ describe("Multicaixa Express", () => {
     const first = await payInApp(link, details);
     expect(await deliver(await mock.decide(first.reference, "rejected"))).toBe("processed");
     expect(await paymentRow(first.paymentId)).toMatchObject({ status: "FAILED", failureCode: "rejected" });
-    expect(await getCheckoutStatus(db, link.tokenHash, first.reference)).toMatchObject({ state: "notPaid", reason: "rejected" });
+    expect(await getCheckoutStatus(db, { tokenHash: link.tokenHash }, first.reference)).toMatchObject({ state: "notPaid", reason: "rejected" });
     expect(await groupsOf(first.studentId)).toEqual([]);
     expect(await linkRow(link.id)).toMatchObject({ status: "OPENED" });
 
@@ -98,7 +98,7 @@ describe("Multicaixa Express", () => {
     expect(second.reference).not.toBe(first.reference);
     await deliver(await mock.decide(second.reference, "approved"));
     expect(await groupsOf(second.studentId)).toEqual([sale.groupId]);
-    expect(await getCheckoutStatus(db, link.tokenHash, second.reference)).toMatchObject({ state: "confirmed" });
+    expect(await getCheckoutStatus(db, { tokenHash: link.tokenHash }, second.reference)).toMatchObject({ state: "confirmed" });
   });
 
   it("explains that the time ran out and lets the student try again", async () => {
@@ -107,7 +107,7 @@ describe("Multicaixa Express", () => {
     const first = await payInApp(link, details);
     await deliver(await mock.decide(first.reference, "timedOut"));
     expect(await paymentRow(first.paymentId)).toMatchObject({ status: "EXPIRED" });
-    expect(await getCheckoutStatus(db, link.tokenHash, first.reference)).toMatchObject({ state: "notPaid", reason: "timedOut" });
+    expect(await getCheckoutStatus(db, { tokenHash: link.tokenHash }, first.reference)).toMatchObject({ state: "notPaid", reason: "timedOut" });
     const second = await payInApp(link, details);
     await deliver(await mock.decide(second.reference, "approved"));
     expect(await linkRow(link.id)).toMatchObject({ status: "PAID" });

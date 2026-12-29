@@ -1,16 +1,17 @@
 import { z } from "zod";
-import { localeForCountry, MARKETS, type CountryCode } from "@/config/markets";
-import { PaymentMethod, type Prisma } from "@/generated/prisma/client";
+import { MARKETS, type CountryCode, type Locale } from "@/config/markets";
+import { PaymentMethod, type LinkType, type Prisma, type Subscription } from "@/generated/prisma/client";
 import { parsePhone } from "@/lib/phone";
 import { fieldError } from "@/lib/validation";
 import type { Db, DbOrTx } from "@/server/db/client";
 import { lockLink } from "@/server/db/locks";
 import { logger } from "@/server/logging/logger";
 import type { CheckoutInput, PaymentProvider } from "@/server/payments/provider";
-import { findMethods, findProvider, type Providers } from "@/server/payments/registry";
+import { findMethods, findProvider, findRenewalMethods, type MethodOption, type Providers } from "@/server/payments/registry";
 import { recordAudit } from "./audit";
 import { joinInclude, joinState } from "./join";
 import { priceForLink } from "./pricing";
+import { renewalState } from "./renewals";
 
 /** After this, a payment without a checkout was interrupted and is not coming back. */
 const INTERRUPTED_AFTER_MS = 30_000;
@@ -38,8 +39,10 @@ export type CheckoutRequest = {
   linkId: string;
   /** From the form this visitor sent. The link may already hold someone else's details. */
   studentId: string;
-  country: CountryCode;
-  email: string;
+  /** Decides the price and the methods of an enrolment. Null for a renewal, which keeps what was agreed. */
+  country: CountryCode | null;
+  locale: Locale;
+  email: string | null;
   /** Null takes the first one offered in that country. */
   method: PaymentMethod | null;
   payerPhone: string | null;
@@ -103,11 +106,13 @@ async function prepare(
   { linkId, studentId, country, method: chosen }: CheckoutRequest,
 ): Promise<Prepared | { ok: false; error: CheckoutError }> {
   await lockLink(tx, linkId);
-  const link = await tx.paymentLink.findUniqueOrThrow({ where: { id: linkId }, include: joinInclude });
-  if (joinState(link) !== "open") return { ok: false, error: "linkClosed" };
-  const price = priceForLink(link, link.plan.prices, country);
-  if (!price.ok) return { ok: false, error: "priceUnavailable" };
-  const options = findMethods(providers, country, price.currency);
+  const link = await tx.paymentLink.findUniqueOrThrow({
+    where: { id: linkId },
+    include: { ...joinInclude, subscription: true },
+  });
+  const offer = link.type === "RENEWAL" ? offerRenewal(link, providers, studentId) : offerPlace(link, providers, country);
+  if (!offer.ok) return offer;
+  const { price, options, renewed } = offer;
   if (options.length === 0) {
     logger.warn("No payment method for this country", { linkId, country });
     return { ok: false, error: "noMethod" };
@@ -152,15 +157,8 @@ async function prepare(
     await tx.payment.update({ where: { id: latest.id }, data: { status: "EXPIRED" } });
   }
 
-  // Another attempt to pay the same enrolment belongs to the same subscription.
-  const terms = { amount, currency, renewalMode, planId: link.planId, groupId: link.groupId };
-  const pending = await tx.subscription.findFirst({
-    where: { studentId, status: "PENDING", payments: { some: { paymentLinkId: linkId } } },
-    select: { id: true },
-  });
-  const subscription = pending
-    ? await tx.subscription.update({ where: { id: pending.id }, data: terms })
-    : await tx.subscription.create({ data: { studentId, ...terms } });
+  const terms = { studentId, amount, currency, renewalMode, planId: link.planId, groupId: link.groupId };
+  const subscription = renewed ?? (await preparePendingSubscription(tx, linkId, terms));
   const payment = await tx.payment.create({
     data: {
       subscriptionId: subscription.id,
@@ -182,12 +180,44 @@ async function prepare(
   return { ok: true, provider, payment, subscriptionId: subscription.id, isCurrent: true, charge };
 }
 
+type CheckedLink = Prisma.PaymentLinkGetPayload<{ include: typeof joinInclude & { subscription: true } }>;
+type Offer =
+  | { ok: true; price: { amount: number; currency: string }; options: MethodOption[]; renewed: Subscription | null }
+  | { ok: false; error: CheckoutError };
+
+/** A place in the group, at the price of the student's country. */
+function offerPlace(link: CheckedLink, providers: Providers, country: CountryCode | null): Offer {
+  if (joinState(link) !== "open") return { ok: false, error: "linkClosed" };
+  if (!country) return { ok: false, error: "priceUnavailable" };
+  const price = priceForLink(link, link.plan.prices, country);
+  if (!price.ok) return { ok: false, error: "priceUnavailable" };
+  return { ok: true, price, options: findMethods(providers, country, price.currency), renewed: null };
+}
+
+/** One more period at the agreed price. A full group or an inactive plan does not matter. */
+function offerRenewal(link: CheckedLink, providers: Providers, studentId: string): Offer {
+  const { subscription } = link;
+  if (!subscription || link.studentId !== studentId || renewalState(link) !== "open") return { ok: false, error: "linkClosed" };
+  return { ok: true, price: subscription, options: findRenewalMethods(providers, subscription.currency), renewed: subscription };
+}
+
+/** Another attempt to pay the same enrolment belongs to the same subscription. */
+async function preparePendingSubscription(tx: DbOrTx, linkId: string, terms: Prisma.SubscriptionUncheckedCreateInput) {
+  const pending = await tx.subscription.findFirst({
+    where: { studentId: terms.studentId, status: "PENDING", payments: { some: { paymentLinkId: linkId } } },
+    select: { id: true },
+  });
+  return pending
+    ? tx.subscription.update({ where: { id: pending.id }, data: terms })
+    : tx.subscription.create({ data: terms });
+}
+
 async function openCheckout(
   db: Db,
   { provider, payment, subscriptionId, charge }: Prepared,
   request: CheckoutRequest,
 ): Promise<CheckoutResult> {
-  const { linkId, country, email, payerPhone, statusUrl, cancelUrl } = request;
+  const { linkId, locale, email, payerPhone, statusUrl, cancelUrl } = request;
   const { id } = payment;
   try {
     const checkout = await provider.startCheckout({
@@ -196,7 +226,7 @@ async function openCheckout(
       subscriptionId,
       email,
       payerPhone,
-      locale: localeForCountry(country),
+      locale,
       statusUrl,
       cancelUrl,
     });
@@ -231,7 +261,7 @@ function failureCode(error: unknown): string {
 export async function closeCheckouts(
   db: DbOrTx,
   providers: Providers,
-  where: { paymentLinkId: string } | { subscription: { studentId: string } },
+  where: { paymentLinkId: string } | { subscriptionId: string } | { subscription: { studentId: string } },
 ): Promise<void> {
   const open = await db.payment.findMany({
     where: { ...where, status: "PENDING", checkoutSessionId: { not: null } } satisfies Prisma.PaymentWhereInput,
@@ -252,25 +282,30 @@ export async function closeCheckouts(
 }
 
 export type CheckoutStatus =
-  | { state: "confirmed"; groupName: string; planName: string; whatsappInviteUrl: string | null; paidUntil: Date | null; timeZone: string }
+  | { state: "confirmed"; type: LinkType; groupName: string; planName: string; whatsappInviteUrl: string | null; paidUntil: Date | null; timeZone: string }
   | { state: "waiting"; method: PaymentMethod; amount: number; currency: string; expiresAt: Date | null; timeZone: string }
   | { state: "notPaid"; reason: "rejected" | "timedOut" | null }
-  | { state: "review" };
+  | { state: "review"; type: LinkType };
 
 /**
  * What the student sees after the checkout. It needs both the link and the checkout reference, because
- * the WhatsApp invite is only for the person who paid, not for everyone who has the link.
+ * the WhatsApp invite is only for the person who paid, not for everyone who has the link. A renewal has
+ * no invite, so the reference is enough: the manager may have replaced its link in the meantime.
  */
 export async function getCheckoutStatus(
   db: DbOrTx,
-  tokenHash: string,
+  paymentLink: { tokenHash: string } | { type: "RENEWAL"; studentId?: string },
   checkoutSessionId: string,
 ): Promise<(CheckoutStatus & { country: string }) | null> {
   const payment = await db.payment.findFirst({
-    where: { checkoutSessionId, paymentLink: { tokenHash } },
-    include: { subscription: { include: { plan: true, group: true, student: true } } },
+    where: { checkoutSessionId, paymentLink },
+    include: {
+      subscription: { include: { plan: true, group: true, student: true } },
+      paymentLink: { select: { type: true } },
+    },
   });
   if (!payment) return null;
+  const type = payment.paymentLink?.type ?? "ENROLMENT";
   const { plan, group, student, ...subscription } = payment.subscription;
   const { country, timeZone } = student;
 
@@ -285,15 +320,18 @@ export async function getCheckoutStatus(
     case "EXPIRED":
       return { state: "notPaid", country, reason: payment.method === "CARD" ? null : "timedOut" };
   }
-  if (payment.reviewReason || payment.status === "REFUNDED") return { state: "review", country };
+  if (payment.reviewReason || payment.status === "REFUNDED") return { state: "review", type, country };
 
-  const isMember = await db.groupMembership.count({ where: { studentId: student.id, groupId: group.id, leftAt: null } });
+  const isMember =
+    type === "ENROLMENT" &&
+    (await db.groupMembership.count({ where: { studentId: student.id, groupId: group.id, leftAt: null } })) > 0;
   return {
     state: "confirmed",
+    type,
     country,
     groupName: group.name,
     planName: plan.name,
-    whatsappInviteUrl: isMember > 0 ? group.whatsappInviteUrl : null,
+    whatsappInviteUrl: isMember ? group.whatsappInviteUrl : null,
     paidUntil: subscription.currentPeriodEnd,
     timeZone,
   };

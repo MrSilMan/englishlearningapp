@@ -17,6 +17,14 @@ export const optionalText = (max: number) =>
     .max(max, fieldError("tooLong"))
     .transform((text) => text || null);
 
+/** Lower case, so the same address always finds the same student. */
+export const emailSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .min(1, fieldError("required"))
+  .pipe(z.email(fieldError("email")).max(254, fieldError("tooLong")));
+
 function isFieldError(message: string): message is FieldError {
   return FIELD_ERRORS.some((key) => key === message);
 }

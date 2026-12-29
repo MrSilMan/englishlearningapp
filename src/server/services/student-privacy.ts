@@ -2,6 +2,7 @@ import { amountToDecimal } from "@/lib/money";
 import type { Db } from "@/server/db/client";
 import { lockStudents } from "@/server/db/locks";
 import { recordAudit } from "./audit";
+import { revokeAccess } from "./student-access";
 
 /** Everything stored about one student, for when they ask for a copy. */
 export async function exportStudent(db: Db, actorId: string, id: string) {
@@ -103,8 +104,7 @@ export async function anonymiseStudent(db: Db, actorId: string, id: string): Pro
         confirmedCountry: null,
       },
     });
-    await tx.studentAccessToken.deleteMany({ where: { studentId: id } });
-    await tx.studentSession.deleteMany({ where: { studentId: id } });
+    await revokeAccess(tx, id);
     await recordAudit(tx, { actorId, action: "student.anonymised", entity: "Student", entityId: id });
     return "ok";
   });

@@ -10,6 +10,9 @@ const LOCAL_HOSTS = ["localhost", "127.0.0.1"];
 const flag = (byDefault: boolean) =>
   z.preprocess((value) => (value === "" ? undefined : value), z.stringbool().default(byDefault));
 
+const days = (byDefault: number, min: number) =>
+  z.preprocess((value) => (value === "" ? undefined : value), z.coerce.number().int().min(min).max(365).default(byDefault));
+
 const envSchema = z
   .object({
     NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
@@ -37,6 +40,12 @@ const envSchema = z
     PIX_IOF_PAID_BY: z.preprocess((value) => (value === "" ? undefined : value), z.enum(["student", "business", "none"]).default("student")),
     // The real gateway is added here once its official documentation is available.
     MULTICAIXA_PROVIDER: optional(z.enum(["mock"])),
+    // For students who pay each period. Both count from the due date.
+    RENEWAL_GRACE_DAYS: days(3, 0),
+    OVERDUE_EXPIRY_DAYS: days(30, 1),
+    // Sends the student page's sign-in links. Without it, development saves emails to a folder.
+    SMTP_URL: optional(z.url({ protocol: /^smtps?$/ })),
+    EMAIL_FROM: optional(z.string().includes("@")),
   })
   .superRefine((env, context) => {
     const problem = (name: keyof typeof env, message: string) =>
@@ -49,6 +58,8 @@ const envSchema = z
       problem("MULTICAIXA_PROVIDER", "the mock cannot be used in production or with a live Stripe key");
     }
     if (env.PIX_AUTOMATIC_ENABLED && !env.PIX_ENABLED) problem("PIX_AUTOMATIC_ENABLED", "needs PIX_ENABLED=true");
+    if (env.OVERDUE_EXPIRY_DAYS <= env.RENEWAL_GRACE_DAYS) problem("OVERDUE_EXPIRY_DAYS", "must be more than RENEWAL_GRACE_DAYS");
+    if (env.SMTP_URL && !env.EMAIL_FROM) problem("EMAIL_FROM", "is needed with SMTP_URL");
     if (env.STRIPE_API_URL) {
       // A real key must never be sent anywhere except Stripe.
       if (!LOCAL_HOSTS.includes(new URL(env.STRIPE_API_URL).hostname)) problem("STRIPE_API_URL", "must be on this computer");

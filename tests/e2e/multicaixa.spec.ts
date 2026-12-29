@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expectAccessible } from "./accessible";
-import { addGroupWithStudents, addLink } from "./data";
+import { addGroupWithStudents, addLink, addSubscriber, linkFromEmail } from "./data";
 import { MANAGER_SESSION } from "./manager";
 
 /** The mock answers after a few seconds. The last digit of the number that pays chooses the answer. */
@@ -68,4 +68,34 @@ test("a refused or forgotten request can be tried again, also by card", async ({
   await expect(page.getByText("20000 AOA")).toBeVisible();
   await page.getByRole("button", { name: "Pagar" }).click();
   await expect(heading(page, "Inscrição confirmada")).toBeVisible();
+});
+
+test("an Angolan student renews in the app from their own page", async ({ page }) => {
+  const { email, name, groupName } = await addSubscriber("Teresa", { country: "AO", daysLeft: -5, status: "PAST_DUE" });
+  await page.goto("/conta");
+  await page.getByLabel("Email").fill(email);
+  await page.getByRole("button", { name: "Enviar link" }).click();
+  await expect(heading(page, "Veja o seu email")).toBeVisible();
+  // The worker writes the address of the production app, which shares the database with this one.
+  await page.goto(new URL(await linkFromEmail(email)).pathname);
+  await page.getByRole("button", { name: "Entrar" }).click();
+  await expect(heading(page, `Olá, ${name}`)).toBeVisible();
+  await expect(page.getByText("Em atraso", { exact: true })).toBeVisible();
+
+  await page.getByRole("link", { name: "Renovar" }).click();
+  await expect(page.getByText("Recebe um pedido na aplicação Multicaixa Express")).toBeVisible();
+  await expectAccessible(page);
+  await page.getByLabel("Número do Multicaixa Express").fill("+351 912 345 678");
+  await pay(page);
+  await expect(page.getByLabel("Número do Multicaixa Express")).toBeFocused();
+  await page.getByLabel("Número do Multicaixa Express").fill(angolanPhone(5));
+  await pay(page);
+  await expect(heading(page, "Aprove o pagamento no telemóvel")).toBeVisible();
+  await expect(heading(page, "Renovação confirmada")).toBeVisible();
+  await expect(page.getByText(`Continua no grupo ${groupName}.`)).toBeVisible();
+
+  await page.getByRole("link", { name: "Abrir a minha página" }).click();
+  await expect(page.getByText("Ativa", { exact: true })).toBeVisible();
+  await expect(page.getByText("Próximo vencimento")).toBeVisible();
+  await expect(page.getByText(/20\s000,00\sKz$/)).toBeVisible();
 });

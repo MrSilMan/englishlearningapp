@@ -1,6 +1,6 @@
 import { randomInt } from "node:crypto";
 import { POST } from "@/app/api/webhooks/stripe/route";
-import type { CountryCode } from "@/config/markets";
+import { localeForCountry, type CountryCode } from "@/config/markets";
 import type { PaymentMethod } from "@/generated/prisma/enums";
 import { getDb } from "@/server/db/client";
 import { hashToken } from "@/server/links/token";
@@ -58,7 +58,8 @@ export async function checkOut(link: Link, details = person(), choice: Choice = 
   if (!confirmed.ok) throw new Error(confirmed.error);
   const { linkId, studentId } = confirmed;
   const { method = "CARD", payerPhone = null, providers = getProviders() } = choice;
-  const request = { linkId, studentId, country: details.country, email: details.email, method, payerPhone, ...urls };
+  const { country, email } = details;
+  const request = { linkId, studentId, country, locale: localeForCountry(country), email, method, payerPhone, ...urls };
   const checkout = await startCheckout(db, providers, request);
   if (!checkout.ok) throw new Error(checkout.error);
   const payment = await db.payment.findUniqueOrThrow({ where: { checkoutSessionId: checkout.reference } });
