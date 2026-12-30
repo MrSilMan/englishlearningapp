@@ -2,13 +2,13 @@ import type { Metadata } from "next";
 import { getLocale, getTranslations } from "next-intl/server";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
-import { COUNTRY_CODES } from "@/config/markets";
+import { COUNTRY_CODES, CURRENCIES } from "@/config/markets";
 import { countryNames } from "@/lib/country-names";
 import { formatPhone } from "@/lib/phone";
 import { requireManager } from "@/server/auth/session";
 import { getDb } from "@/server/db/client";
 import { listGroupOptions } from "@/server/services/groups";
-import { defaultExpiry, LINK_CURRENCIES } from "@/server/services/links";
+import { defaultExpiry } from "@/server/services/links";
 import { listPlans } from "@/server/services/plans";
 import { getStudent } from "@/server/services/students";
 import { NewLink } from "./link-form";
@@ -47,7 +47,7 @@ export default async function NewLinkPage({ searchParams }: PageProps<"/links/no
           }))}
           plans={plans.map(({ id, name, interval }) => ({ value: id, label: `${name} (${tInterval(interval)})` }))}
           countries={COUNTRY_CODES.map((code) => ({ value: code, label: countries[code] }))}
-          currencies={LINK_CURRENCIES}
+          currencies={CURRENCIES}
           defaults={{
             groupId: groups.find(({ id, freePlaces }) => id === grupo && freePlaces !== 0)?.id ?? "",
             planId: plans.length === 1 ? plans[0]!.id : "",

@@ -11,6 +11,8 @@ const DEV_ONLY = "multicaixa.spec.ts";
 export default defineConfig({
   testDir: "tests/e2e",
   fullyParallel: true,
+  // The servers and the database share the computer with the browsers. More than this only makes each step slower.
+  workers: process.env.CI ? undefined : 4,
   globalSetup: "./tests/e2e/global-setup.ts",
   // The longest test has 160 steps and shares the computer with the others. Each step still has 5 seconds.
   timeout: 60_000,

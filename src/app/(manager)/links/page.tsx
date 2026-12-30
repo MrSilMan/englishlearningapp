@@ -16,14 +16,14 @@ import { LinkStatus } from "@/generated/prisma/enums";
 import { formatMoney } from "@/lib/money";
 import { requireManager } from "@/server/auth/session";
 import { getDb } from "@/server/db/client";
-import { listLinks } from "@/server/services/links";
+import { listLinks, type LinkFilter } from "@/server/services/links";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("links");
   return { title: t("title") };
 }
 
-const STATES = Object.values(LinkStatus);
+const STATES: LinkFilter[] = ["UNPAID", ...Object.values(LinkStatus)];
 
 export default async function LinksPage({ searchParams }: PageProps<"/links">) {
   const manager = await requireManager();
@@ -55,7 +55,7 @@ export default async function LinksPage({ searchParams }: PageProps<"/links">) {
         <FilterSelect name="estado" label={t("state")} all={t("all")} value={state}>
           {STATES.map((item) => (
             <NativeSelectOption key={item} value={item}>
-              {tStatus(item)}
+              {item === "UNPAID" ? t("unpaid") : tStatus(item)}
             </NativeSelectOption>
           ))}
         </FilterSelect>

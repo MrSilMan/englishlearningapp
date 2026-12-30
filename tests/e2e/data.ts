@@ -101,6 +101,23 @@ export async function addSubscriber(name: string, { country = "BR", daysLeft, st
   return { ...student, email, groupName, subscriptionId };
 }
 
+type PaymentData = { amount: number; currency: string; method: string; status: string; at: string };
+
+/** Payments from the past, for a student who has a subscription. */
+export async function addPayments(subscriptionId: string, payments: PaymentData[]): Promise<void> {
+  await run(async (client) => {
+    for (const { amount, currency, method, status, at } of payments) {
+      await client.query(
+        `INSERT INTO "Payment" ("id", "subscriptionId", "amount", "currency", "provider", "method", "status", "providerPaymentId",
+           "paidAt", "createdAt", "updatedAt")
+         VALUES ($1, $2, $3, $4, 'STRIPE', $5::"PaymentMethod", $6::"PaymentStatus", $1,
+           CASE WHEN $6 = 'SUCCEEDED' THEN $7::timestamp END, $7::timestamp, now())`,
+        [randomUUID(), subscriptionId, amount, currency, method, status, at],
+      );
+    }
+  });
+}
+
 /** What the worker's hourly job creates. */
 export async function addRenewalLink(subscriptionId: string): Promise<void> {
   await run((client) =>

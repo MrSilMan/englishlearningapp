@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { COUNTRY_CODES, countryFromPhone, isCountryCode, MARKETS, type CountryCode } from "@/config/markets";
+import { COUNTRY_CODES, countryFromPhone, CURRENCIES, isCountryCode, MARKETS, type CountryCode } from "@/config/markets";
 import type { LinkStatus, Prisma } from "@/generated/prisma/client";
 import type { ActionError, FieldError } from "@/lib/form-state";
 import { linkState } from "@/lib/link-state";
@@ -18,9 +18,6 @@ export const LINKS_PER_PAGE = 25;
 const DEFAULT_LINK_DAYS = 7;
 const MAX_LINK_DAYS = 365;
 
-/** Currencies a custom price can have. */
-export const LINK_CURRENCIES = [...new Set(COUNTRY_CODES.map((code) => MARKETS[code].currency))];
-
 /** The date a new link expires if the manager does not choose one, as YYYY-MM-DD. */
 export function defaultExpiry(timeZone: string, now = new Date()): string {
   return addDays(calendarDate(now, timeZone), DEFAULT_LINK_DAYS);
@@ -37,7 +34,7 @@ export function linkSchema(timeZone: string, now = new Date()) {
       country: z.union([z.literal("").transform(() => null), z.enum(COUNTRY_CODES)]),
       phone: z.string().trim().max(40, fieldError("phone")),
       customAmount: z.string().trim(),
-      customCurrency: z.union([z.literal("").transform(() => null), z.enum(LINK_CURRENCIES)]),
+      customCurrency: z.union([z.literal("").transform(() => null), z.enum(CURRENCIES)]),
       expiresOn: z.iso.date(fieldError("date")),
     })
     .transform((input, context) => {
@@ -207,11 +204,16 @@ export async function regenerateLink(
   });
 }
 
+/** "UNPAID" joins the two states of a link that still works: not opened yet, and opened. */
+export type LinkFilter = LinkStatus | "UNPAID";
+
 /** The database condition for each state in `linkState`. */
-function whereState(state: LinkStatus | undefined, now: Date): Prisma.PaymentLinkWhereInput {
+function whereState(state: LinkFilter | undefined, now: Date): Prisma.PaymentLinkWhereInput {
   switch (state) {
     case undefined:
       return {};
+    case "UNPAID":
+      return { status: { in: ["PENDING", "OPENED"] }, expiresAt: { gt: now } };
     case "PENDING":
     case "OPENED":
       return { status: state, expiresAt: { gt: now } };
@@ -228,9 +230,15 @@ const linkDetails = {
   student: { select: { id: true, name: true, phone: true, email: true, country: true, status: true } },
 } satisfies Prisma.PaymentLinkInclude;
 
-export async function listLinks(db: DbOrTx, filters: { state?: LinkStatus }, requestedPage = 1) {
+const whereEnrolment = (state: LinkFilter | undefined, now: Date) => ({ type: "ENROLMENT" as const, ...whereState(state, now) });
+
+/** Enrolment links that a student can still pay. */
+export const countUnpaidLinks = (db: DbOrTx, now = new Date()) =>
+  db.paymentLink.count({ where: whereEnrolment("UNPAID", now) });
+
+export async function listLinks(db: DbOrTx, filters: { state?: LinkFilter }, requestedPage = 1) {
   const now = new Date();
-  const where = { type: "ENROLMENT" as const, ...whereState(filters.state, now) };
+  const where = whereEnrolment(filters.state, now);
   const total = await db.paymentLink.count({ where });
   const pages = Math.max(1, Math.ceil(total / LINKS_PER_PAGE));
   const page = Math.min(Math.max(1, requestedPage), pages);

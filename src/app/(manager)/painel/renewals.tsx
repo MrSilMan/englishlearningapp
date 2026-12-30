@@ -16,7 +16,7 @@ export async function Renewals({ renewals, timeZone }: RenewalsProps) {
   const now = new Date();
 
   return (
-    <Card className="mt-6">
+    <Card id="renovacoes" className="mt-6 scroll-mt-4">
       <CardHeader>
         <h2 className="font-semibold">{t("title", { count: renewals.length })}</h2>
         <p className="text-sm text-muted-foreground">{t("text")}</p>

@@ -23,9 +23,20 @@ export function zonedTime(date: string, time: string, timeZone: string): Date {
   return new Date(wallClock - offsetAt(guess, timeZone));
 }
 
+/** The date and time on clocks in `timeZone`, as YYYY-MM-DDTHH:MM:SS. */
+export function wallClockTime(instant: Date, timeZone: string): string {
+  return new Date(instant.getTime() + offsetAt(instant.getTime(), timeZone)).toISOString().slice(0, 19);
+}
+
 /** The date on the calendar in `timeZone`, as YYYY-MM-DD. */
 export function calendarDate(instant: Date, timeZone: string): string {
-  return new Date(instant.getTime() + offsetAt(instant.getTime(), timeZone)).toISOString().slice(0, 10);
+  return wallClockTime(instant, timeZone).slice(0, 10);
+}
+
+/** The first and last date of the month that contains a YYYY-MM-DD date. */
+export function monthOf(date: string): { from: string; to: string } {
+  const [year, month] = date.split("-").map(Number) as [number, number];
+  return { from: `${date.slice(0, 7)}-01`, to: new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10) };
 }
 
 /** Adds days to a YYYY-MM-DD date. */

@@ -35,8 +35,6 @@
     "plans": "Planos",
     "greeting": "Olá, {name}",
     "activeStudents": "Alunos ativos",
-    "openGroups": "Grupos abertos",
-    "activePlans": "Planos ativos",
     "notFoundTitle": "Registo não encontrado",
     "notFoundText": "Pode ter sido removido ou o endereço está incompleto.",
     "backToDashboard": "Voltar ao painel",
@@ -45,7 +43,15 @@
     "reviewText": "O dinheiro foi recebido, mas é preciso decidir o que fazer. Os reembolsos fazem-se fora desta aplicação: no painel do Stripe ou, no Multicaixa Express, junto do operador do serviço.",
     "reviewDone": "Marcar como resolvido",
     "reviewDoneTitle": "Este pagamento está resolvido?",
-    "reviewDoneText": "Confirme só depois de reembolsar o pagamento ou de combinar outra solução com o aluno. O pagamento sai desta lista, mas fica no histórico."
+    "reviewDoneText": "Confirme só depois de reembolsar o pagamento ou de combinar outra solução com o aluno. O pagamento sai desta lista, mas fica no histórico.",
+    "payments": "Pagamentos",
+    "overdueStudents": "Alunos em atraso",
+    "renewals": "Renovações por pagar",
+    "unpaidLinks": "Links por pagar",
+    "received": "Recebido em {month}",
+    "receivedHelp": "Pagamentos confirmados, sem os reembolsados. As comissões do Stripe não estão descontadas.",
+    "noneReceived": "Ainda não há pagamentos este mês.",
+    "paymentCount": "{count, plural, one {# pagamento} other {# pagamentos}} em {currency}"
   },
   "form": {
     "save": "Guardar",
@@ -336,7 +342,8 @@
     "confirmedAt": "Confirmado em",
     "openStudent": "Abrir ficha do aluno",
     "newDetails": "Este telefone já tinha uma ficha, e o aluno escreveu dados diferentes. A ficha não foi alterada: corrija-a se for preciso.",
-    "message": "{hasName, select, yes {Olá, {name}!} other {Olá!}} Aqui está o seu link para se inscrever no grupo {group} da NewFluent:\n\n{url}\n\nO link é pessoal e é válido até {date}."
+    "message": "{hasName, select, yes {Olá, {name}!} other {Olá!}} Aqui está o seu link para se inscrever no grupo {group} da NewFluent:\n\n{url}\n\nO link é pessoal e é válido até {date}.",
+    "unpaid": "Por pagar (pendentes e abertos)"
   },
   "review": {
     "DUPLICATE_PAYMENT": "Este link recebeu mais do que um pagamento.",
@@ -550,5 +557,33 @@
     "creating": "A criar…",
     "replaceHelp": "O link anterior deixou de funcionar.",
     "message": "Olá, {name}! A sua subscrição do grupo {group} na NewFluent {isOverdue, select, yes {terminou} other {termina}} em {date}. Para continuar, renove por {amount} neste link:\n\n{url}\n\nO link é pessoal."
+  },
+  "payments": {
+    "title": "Pagamentos",
+    "count": "{count, plural, =0 {Nenhum pagamento} one {# pagamento} other {# pagamentos}}",
+    "export": "Exportar CSV",
+    "state": "Estado",
+    "method": "Método",
+    "currency": "Moeda",
+    "from": "De",
+    "to": "Até",
+    "all": "Todos",
+    "allCurrencies": "Todas",
+    "apply": "Filtrar",
+    "clear": "Limpar filtros",
+    "received": "Total recebido:",
+    "empty": "Ainda não há pagamentos. Aparecem aqui quando um aluno começa a pagar.",
+    "emptyFiltered": "Nenhum pagamento corresponde a estes filtros.",
+    "student": "Aluno",
+    "amount": "Valor",
+    "date": "Data",
+    "group": "Grupo",
+    "plan": "Plano",
+    "needsReview": "A rever",
+    "created": "Iniciado em",
+    "paid": "Pago em",
+    "reference": "Referência",
+    "yes": "Sim",
+    "no": "Não"
   }
 }

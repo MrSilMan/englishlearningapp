@@ -126,6 +126,9 @@ test("the manager sends a link, the student pays and appears as active in the gr
   await page.goto(`/grupos/${groupId}`);
   await expect(page.getByRole("link", { name: "Marta Sousa Reis" })).toBeVisible();
 
+  await page.goto("/pagamentos?estado=SUCCEEDED&moeda=EUR");
+  await expect(page.getByRole("row").filter({ hasText: "Marta Sousa Reis" }).first()).toContainText(/25,00\s€/);
+
   // Opening the link again leads back to the invite in the browser that paid.
   await student.goto(url);
   await expect(student.getByRole("link", { name: "Entrar no grupo do WhatsApp" })).toBeVisible();

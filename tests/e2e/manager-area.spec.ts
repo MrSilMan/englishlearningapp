@@ -175,7 +175,7 @@ test("exports, deactivates and anonymises a student", async ({ page }) => {
 test("nothing works without signing in", async ({ page, playwright, baseURL }) => {
   const { groupId, groupName } = await addGroupWithStudents([]);
   const visitor = await playwright.request.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
-  for (const path of ["/alunos", "/alunos/x", "/alunos/x/exportar", "/grupos", `/grupos/${groupId}`, "/grupos/novo", "/planos", "/planos/novo", "/links", "/links/novo", "/links/x"]) {
+  for (const path of ["/alunos", "/alunos/x", "/alunos/x/exportar", "/grupos", `/grupos/${groupId}`, "/grupos/novo", "/planos", "/planos/novo", "/links", "/links/novo", "/links/x", "/pagamentos", "/pagamentos/exportar"]) {
     const response = await visitor.get(path, { maxRedirects: 0 });
     expect(response.status(), path).toBe(307);
     expect(response.headers().location, path).toBe("/entrar");
@@ -220,7 +220,7 @@ test("pages meet WCAG AA and fit the screen", async ({ page }) => {
   const id = students[0]!.id;
   await page.goto("/alunos?q=joao+exemplo");
   const withPayments = await page.getByRole("link", { name: "João Exemplo" }).getAttribute("href");
-  const paths = ["/painel", "/alunos", `/alunos/${id}`, withPayments!, `/alunos/${id}/editar`, "/grupos", `/grupos/${groupId}`, "/grupos/novo", "/planos", "/planos/novo"];
+  const paths = ["/painel", "/alunos", `/alunos/${id}`, withPayments!, `/alunos/${id}/editar`, "/grupos", `/grupos/${groupId}`, "/grupos/novo", "/planos", "/planos/novo", "/pagamentos", "/pagamentos?estado=FAILED&de=2001-01-01&ate=2001-01-02"];
   for (const path of paths) {
     await page.goto(path);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();

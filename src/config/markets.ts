@@ -30,6 +30,7 @@ export const MARKETS = {
 
 export type CountryCode = keyof typeof MARKETS;
 export const COUNTRY_CODES = Object.keys(MARKETS) as CountryCode[];
+export const CURRENCIES = [...new Set(COUNTRY_CODES.map((country) => MARKETS[country].currency))];
 
 /** Time zones offered for groups, one per market. */
 export const TIME_ZONES = COUNTRY_CODES.map((country) => MARKETS[country].timeZone);
